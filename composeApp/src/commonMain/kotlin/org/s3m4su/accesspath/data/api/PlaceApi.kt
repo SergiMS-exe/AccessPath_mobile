@@ -2,13 +2,16 @@ package org.s3m4su.accesspath.data.api
 
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import org.s3m4su.accesspath.data.NearbyPlace
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.PlaceDetail
 
@@ -43,6 +46,8 @@ object PlaceApi {
     @Volatile internal var resolveLinkOverride: (suspend (String) -> Result<ResolvedLinkDto>)? = null
     @Volatile internal var createCommunityOverride:
         (suspend (String, String, Double, Double) -> Result<PlaceDto>)? = null
+    @Volatile internal var savedPlacesOverride: (suspend () -> Result<List<Place>>)? = null
+    @Volatile internal var nearbyOverride: (suspend (Double, Double, Double) -> Result<List<NearbyPlace>>)? = null
 
     suspend fun search(
         query: String,
@@ -104,6 +109,29 @@ object PlaceApi {
     }
 
     /**
+     * Importa (o recupera si ya existe) un lugar del catalogo y lo enriquece
+     * con su detalle de accesibilidad para que el modal del mapa muestre el
+     * semaforo correcto en lugar de NO_DATA.
+     */
+    suspend fun importPlace(
+        source: String = "",
+        externalId: String = "",
+        placeId: Long? = null,
+        client: HttpClient = httpClient
+    ): Result<Place> {
+        return importFromCatalog(source, externalId, placeId, client).mapCatching { dto ->
+            val base = dto.toDomain()
+            val detail = detail(dto.id, client).getOrNull() ?: return@mapCatching base
+            base.copy(
+                address = detail.address.ifEmpty { base.address },
+                description = detail.description ?: base.description,
+                dimensions = detail.accessibility.dimensions,
+                overallState = detail.accessibility.overallState
+            )
+        }
+    }
+
+    /**
      * Lee un enlace de Google Maps y busca el sitio en el catalogo.
      * No scrapea la ficha de Google: solo extrae nombre y coordenadas del enlace.
      */
@@ -125,6 +153,61 @@ object PlaceApi {
      * Crea un sitio que no esta en el catalogo. Nace pendiente de moderacion:
      * no aparece en el mapa publico hasta que se verifica.
      */
+    /**
+     * Sitios guardados por el usuario (favoritos). El backend ya devuelve los
+     * lugares con su estado de accesibilidad (misma forma que /places/map).
+     */
+    suspend fun savedPlaces(client: HttpClient = httpClient): Result<List<Place>> {
+        savedPlacesOverride?.let { return it() }
+        return runCatching {
+            client.get("$API_BASE_URL/api/v1/me/saved-places")
+                .body<ApiResponse<List<PlaceMapItemDto>>>().data.orEmpty()
+                .map { it.toDomain() }
+        }
+    }
+
+    /** Guarda un sitio en los favoritos. Idempotente. */
+    suspend fun savePlace(
+        placeId: Long,
+        client: HttpClient = httpClient
+    ): Result<Unit> {
+        return runCatching {
+            client.put("$API_BASE_URL/api/v1/me/saved-places/$placeId")
+        }.map { }
+    }
+
+    /** Quita un sitio de los favoritos. Idempotente. */
+    suspend fun unsavePlace(
+        placeId: Long,
+        client: HttpClient = httpClient
+    ): Result<Unit> {
+        return runCatching {
+            client.delete("$API_BASE_URL/api/v1/me/saved-places/$placeId")
+        }.map { }
+    }
+
+    /**
+     * Sitios cercanos YA VALORADOS (el backend filtra por published = true),
+     * ordenados por distancia. [radiusKm] en kilometros.
+     */
+    suspend fun nearby(
+        latitude: Double,
+        longitude: Double,
+        radiusKm: Double = 5.0,
+        client: HttpClient = httpClient
+    ): Result<List<NearbyPlace>> {
+        nearbyOverride?.let { return it(latitude, longitude, radiusKm) }
+        return runCatching {
+            client.get("$API_BASE_URL/api/v1/places/nearby") {
+                parameter("lat", latitude)
+                parameter("lng", longitude)
+                parameter("radius", radiusKm)
+                parameter("limit", 30)
+            }.body<ApiResponse<List<NearbyPlaceDto>>>().data.orEmpty()
+                .map { it.toDomain() }
+        }
+    }
+
     suspend fun createCommunity(
         name: String,
         address: String,

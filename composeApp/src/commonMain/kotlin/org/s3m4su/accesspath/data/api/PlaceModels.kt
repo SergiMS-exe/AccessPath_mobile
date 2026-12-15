@@ -87,3 +87,31 @@ fun PlaceDto.toDomain(): Place = Place(
     category = PlaceCategory.OTHER,
     description = description
 )
+
+/** Sitio cercano con su distancia en km y su estado de accesibilidad. */
+@Serializable
+data class NearbyPlaceDto(
+    val id: Long,
+    val name: String,
+    val address: String? = null,
+    val latitude: Double,
+    val longitude: Double,
+    val description: String? = null,
+    val distance: Double = 0.0,
+    val dimensions: List<DimensionScoreDto> = emptyList(),
+    @SerialName("overall_state") val overallState: String = "no_data"
+)
+
+fun NearbyPlaceDto.toDomain() = org.s3m4su.accesspath.data.NearbyPlace(
+    place = org.s3m4su.accesspath.data.Place(
+        id = id.toString(),
+        name = name,
+        address = address ?: "",
+        latitude = latitude,
+        longitude = longitude,
+        description = description,
+        dimensions = dimensions.map { it.toDomain() },
+        overallState = org.s3m4su.accesspath.data.accessibility.AccessibilityState.fromApi(overallState)
+    ),
+    distanceKm = distance
+)

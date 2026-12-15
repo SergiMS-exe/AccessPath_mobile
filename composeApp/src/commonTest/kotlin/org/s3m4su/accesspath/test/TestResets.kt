@@ -16,6 +16,8 @@ object TestResets {
         PlaceApi.importFromCatalogOverride = null
         PlaceApi.resolveLinkOverride = null
         PlaceApi.createCommunityOverride = null
+        PlaceApi.savedPlacesOverride = null
+        PlaceApi.nearbyOverride = null
         ContributionApi.nextQuestionOverride = null
         ContributionApi.saveOverride = null
         ContributionApi.deleteOverride = null

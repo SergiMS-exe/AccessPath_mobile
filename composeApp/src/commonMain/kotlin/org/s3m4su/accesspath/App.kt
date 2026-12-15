@@ -22,6 +22,8 @@ import org.s3m4su.accesspath.ui.auth.AuthScreen
 import org.s3m4su.accesspath.ui.place.ContributeScreen
 import org.s3m4su.accesspath.ui.place.PlaceDetailScreen
 import org.s3m4su.accesspath.ui.profile.ProfileScreen
+import org.s3m4su.accesspath.ui.saved.SavedPlacesScreen
+import org.s3m4su.accesspath.ui.settings.SettingsScreen
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /** Pantallas registradas en el stack de navegacion. */
@@ -31,11 +33,17 @@ private sealed interface Screen {
     data class Detail(val place: Place) : Screen
     data class Contribute(val place: Place) : Screen
     data object Profile : Screen
+    data object Settings : Screen
+    data object SavedPlaces : Screen
 }
 
 /** Pantallas que entran deslizando de abajo arriba (modal sobre la anterior). */
 private val Screen.isModal: Boolean
-    get() = this is Screen.Detail || this is Screen.Contribute || this is Screen.Profile
+    get() = this is Screen.Detail ||
+        this is Screen.Contribute ||
+        this is Screen.Profile ||
+        this is Screen.Settings ||
+        this is Screen.SavedPlaces
 
 @Composable
 fun App(
@@ -99,13 +107,16 @@ fun App(
                         selectedPlace = place
                         push(Screen.Detail(place))
                     },
-                    onOpenProfile = { push(Screen.Profile) }
+                    onOpenProfile = { push(Screen.Profile) },
+                    onOpenSettings = { push(Screen.Settings) },
+                    onOpenSavedPlaces = { push(Screen.SavedPlaces) }
                 )
 
                 is Screen.Detail -> PlaceDetailScreen(
                     place = current.place,
                     onBack = ::pop,
-                    onContribute = { place -> push(Screen.Contribute(place)) }
+                    onContribute = { place -> push(Screen.Contribute(place)) },
+                    onPlaceUpdated = { updated -> selectedPlace = updated }
                 )
 
                 is Screen.Contribute -> ContributeScreen(
@@ -115,6 +126,18 @@ fun App(
 
                 is Screen.Profile -> ProfileScreen(
                     onBack = ::pop
+                )
+
+                is Screen.Settings -> SettingsScreen(
+                    onBack = ::pop
+                )
+
+                is Screen.SavedPlaces -> SavedPlacesScreen(
+                    onBack = ::pop,
+                    onPlaceSelected = { place ->
+                        selectedPlace = place
+                        push(Screen.Detail(place))
+                    }
                 )
             }
         }

@@ -34,7 +34,6 @@ enum class DrawerMenuItem {
     HOME,
     SAVED_PLACES,
     MY_REVIEWS,
-    ACCESSIBILITY_PROFILE,
     SETTINGS
 }
 
@@ -42,9 +41,7 @@ enum class DrawerMenuItem {
 fun DrawerMenu(
     userProfile: UserProfile,
     selectedItem: DrawerMenuItem,
-    isDarkMode: Boolean,
     onItemSelected: (DrawerMenuItem) -> Unit,
-    onDarkModeToggle: (Boolean) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -165,19 +162,6 @@ fun DrawerMenu(
         Spacer(modifier = Modifier.height(8.dp))
 
         DrawerMenuItemRow(
-            icon = Icons.Default.AccessibilityNew,
-            label = "Mi perfil de accesibilidad",
-            isSelected = selectedItem == DrawerMenuItem.ACCESSIBILITY_PROFILE,
-            itemBgColor = itemBgColor,
-            selectedBgColor = selectedItemBgColor,
-            contentColor = contentColor,
-            selectedContentColor = selectedItemContentColor,
-            onClick = { onItemSelected(DrawerMenuItem.ACCESSIBILITY_PROFILE) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        DrawerMenuItemRow(
             icon = Icons.Default.Settings,
             label = "Configuración",
             isSelected = selectedItem == DrawerMenuItem.SETTINGS,
@@ -187,51 +171,6 @@ fun DrawerMenu(
             selectedContentColor = selectedItemContentColor,
             onClick = { onItemSelected(DrawerMenuItem.SETTINGS) }
         )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Dark Mode Toggle
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = itemBgColor,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                        contentDescription = null,
-                        tint = contentColor
-                    )
-                    Text(
-                        text = "Modo Oscuro",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = contentColor
-                    )
-                }
-
-                Switch(
-                    checked = isDarkMode,
-                    onCheckedChange = onDarkModeToggle,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = colors.primary,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = colors.divider
-                    )
-                )
-            }
-        }
 
         Spacer(modifier = Modifier.weight(1f))
 

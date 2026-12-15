@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,7 +62,6 @@ import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.api.AutocompleteItemDto
 import org.s3m4su.accesspath.data.api.PlaceApi
-import org.s3m4su.accesspath.data.api.PlaceDto
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 import kotlin.math.roundToInt
@@ -80,7 +80,7 @@ fun SearchBar(
     onClearFilters: () -> Unit,
     places: List<Place>,
     onPlaceSelected: (Place) -> Unit,
-    onPlaceAdded: (PlaceDto) -> Unit,
+    onPlaceAdded: (Place) -> Unit,
     onActiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -288,9 +288,9 @@ fun SearchBar(
                                                 scope.launch {
                                                     isImporting = true
                                                     catalogError = null
-                                                    PlaceApi.importFromCatalog(item.source, item.externalId, item.localPlaceId)
-                                                        .onSuccess { dto ->
-                                                            onPlaceAdded(dto)
+                                                    PlaceApi.importPlace(item.source, item.externalId, item.localPlaceId)
+                                                        .onSuccess { place ->
+                                                            onPlaceAdded(place)
                                                             dismiss()
                                                         }
                                                         .onFailure {
@@ -440,7 +440,8 @@ fun SearchBar(
                             animationSpec = tween(200),
                             label = "rightFade"
                         )
-                        val surfaceColor = colors.surface
+                        // Mismo color renderizado por el Surface (color + tonalElevation=2dp).
+                        val surfaceColor = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
 
                         LazyRow(
                             state = categoryListState,
@@ -520,9 +521,67 @@ fun SearchBar(
                             )
                         }
 
+                        val stateListState = rememberLazyListState()
+                        val stateCanScrollLeft by remember {
+                            derivedStateOf {
+                                stateListState.firstVisibleItemIndex > 0 ||
+                                    stateListState.firstVisibleItemScrollOffset > 0
+                            }
+                        }
+                        val stateCanScrollRight by remember {
+                            derivedStateOf {
+                                val info = stateListState.layoutInfo
+                                val visible = info.visibleItemsInfo
+                                visible.isNotEmpty() && (
+                                    visible.last().index < info.totalItemsCount - 1 ||
+                                        visible.last().offset + visible.last().size > info.viewportEndOffset
+                                )
+                            }
+                        }
+                        val stateLeftAlpha by animateFloatAsState(
+                            targetValue = if (stateCanScrollLeft) 1f else 0f,
+                            animationSpec = tween(200),
+                            label = "stateLeftFade"
+                        )
+                        val stateRightAlpha by animateFloatAsState(
+                            targetValue = if (stateCanScrollRight) 1f else 0f,
+                            animationSpec = tween(200),
+                            label = "stateRightFade"
+                        )
+
                         // Chips del semaforo: etiqueta de texto + color por estado
                         // (nunca solo color). Multi-seleccion; vacio = cualquiera.
                         LazyRow(
+                            state = stateListState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .drawWithContent {
+                                    drawContent()
+                                    if (stateLeftAlpha > 0f) {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    surfaceColor.copy(alpha = stateLeftAlpha),
+                                                    surfaceColor.copy(alpha = 0f)
+                                                ),
+                                                startX = 0f,
+                                                endX = 56.dp.toPx()
+                                            )
+                                        )
+                                    }
+                                    if (stateRightAlpha > 0f) {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    surfaceColor.copy(alpha = 0f),
+                                                    surfaceColor.copy(alpha = stateRightAlpha)
+                                                ),
+                                                startX = size.width - 56.dp.toPx(),
+                                                endX = size.width
+                                            )
+                                        )
+                                    }
+                                },
                             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -560,6 +619,8 @@ fun PlaceBottomSheet(
     onDismiss: () -> Unit,
     onDetailsClick: () -> Unit,
     onNavigateClick: () -> Unit,
+    isSaved: Boolean = false,
+    onToggleSaved: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = AccessPathTheme.colors
@@ -569,19 +630,8 @@ fun PlaceBottomSheet(
     val dismissThreshold = 180f
     val dismissOffset = 800f
 
-    AnimatedVisibility(
-        visible = true,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = tween(300)
-        ),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = tween(300)
-        )
-    ) {
-        Surface(
-            modifier = modifier
+    Surface(
+        modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
@@ -648,19 +698,48 @@ fun PlaceBottomSheet(
                         CategoryChip(category = place.category.getDisplayName())
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(colors.surfaceVariant),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = place.category.getIcon(),
-                            contentDescription = place.category.getDisplayName(),
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(28.dp)
-                        )
+                        // Guardar en favoritos. Solo si el sitio viene del
+                        // catalogo importado (id numerico) tiene sentido.
+                        if (onToggleSaved != null && place.id.toLongOrNull() != null) {
+                            IconButton(
+                                onClick = onToggleSaved,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSaved) {
+                                        Icons.Filled.Favorite
+                                    } else {
+                                        Icons.Outlined.FavoriteBorder
+                                    },
+                                    contentDescription = if (isSaved) {
+                                        "Quitar de sitios guardados"
+                                    } else {
+                                        "Guardar sitio"
+                                    },
+                                    tint = if (isSaved) colors.primary else colors.textSecondary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(colors.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = place.category.getIcon(),
+                                contentDescription = place.category.getDisplayName(),
+                                tint = colors.textSecondary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
 
@@ -740,7 +819,6 @@ fun PlaceBottomSheet(
                 }
             }
         }
-    }
 }
 
 @Composable

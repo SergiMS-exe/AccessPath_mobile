@@ -70,6 +70,17 @@ class LandingViewModelTest {
     }
 
     @Test
+    fun `onCameraIdle syncs center and zoom from map`() = runTest {
+        val vm = LandingViewModel()
+        val b = MapBounds(0.0, 1.0, 0.0, 1.0)
+        val center = Location(43.3619, -5.8494)
+        vm.onCameraIdle(b, center, 18.5f)
+        assertEquals(b, vm.state.value.mapBounds)
+        assertEquals(center, vm.state.value.mapCenter)
+        assertEquals(18.5f, vm.state.value.zoom)
+    }
+
+    @Test
     fun `loadArea fetches places and updates state on success`() = runTest {
         val places = listOf(Fixtures.place(), Fixtures.place(id = "2", name = "Museo"))
         PlaceApi.mapPinsOverride = { _, _, _, _ -> Result.success(places) }
@@ -155,7 +166,7 @@ class LandingViewModelTest {
         }
         val vm = LandingViewModel()
         vm.refreshLocation(service, null)
-        assertEquals(Location(40.4168, -3.7038), vm.state.value.mapCenter)
+        assertEquals(Location(43.3619, -5.8494), vm.state.value.mapCenter)
     }
 
     @Test
@@ -253,17 +264,24 @@ class LandingViewModelTest {
     fun `onPlaceAdded appends place and clears query`() = runTest {
         val vm = LandingViewModel()
         vm.onQueryChange("x")
-        val dto = org.s3m4su.accesspath.test.Fixtures.let {
-            org.s3m4su.accesspath.data.api.PlaceDto(
-                id = 99, code = "X", name = "Nuevo", address = "Calle 1",
-                latitude = 41.0, longitude = 2.0, description = null,
-                createdBy = 1,
-                createdAt = "2026-01-01", updatedAt = "2026-01-01"
-            )
-        }
-        vm.onPlaceAdded(dto)
+        val place = Fixtures.place(id = "99", name = "Nuevo")
+        vm.onPlaceAdded(place)
         assertEquals(1, vm.state.value.places.size)
         assertEquals("", vm.state.value.filter.query)
+    }
+
+    @Test
+    fun `refreshArea reloads even with same bounds`() = runTest {
+        var calls = 0
+        PlaceApi.mapPinsOverride = { _, _, _, _ ->
+            calls++
+            Result.success(emptyList())
+        }
+        val vm = LandingViewModel()
+        val b = MapBounds(0.0, 1.0, 0.0, 1.0)
+        vm.loadArea(b)
+        vm.refreshArea(b)
+        assertEquals(2, calls)
     }
 
     @Test

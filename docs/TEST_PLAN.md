@@ -1,22 +1,22 @@
 # Plan de pruebas — AccessPath Mobile
 
-Fecha: 2026-09-27
+Fecha: 2026-12-15
 Alcance: `comApp` (Kotlin Multiplatform + Compose Multiplatform 1.7.3).
-Total: **198 tests en commonTest + 2 tests instrumentados Android**.
+Total: **196 tests en commonTest + 2 tests instrumentados Android**.
 
 ## Resumen ejecutivo
 
 | Capa | Archivo(s) | # tests |
 |------|------------|--------:|
 | Test fixtures (fakes, builders, helpers) | `test/FakeSettings.kt`, `test/Fixtures.kt`, `test/TestHttpClient.kt`, `test/TestResets.kt` | — |
-| ViewModels | `AuthViewModelTest`, `LandingViewModelTest`, `PlaceDetailViewModelTest`, `ContributeViewModelTest`, `ProfileViewModelTest` | ~75 |
+| ViewModels | `AuthViewModelTest`, `LandingViewModelTest`, `PlaceDetailViewModelTest`, `ContributeViewModelTest`, `ProfileViewModelTest`, `SavedPlacesViewModelTest`, `NearbyPlacesViewModelTest` | ~96 |
 | Repositorio de auth | `AuthRepositoryTest` | 11 |
 | APIs (cliente HTTP + endpoints) | `ApiClientTest`, `AuthApiTest`, `PlaceApiTest`, `ContributionApiTest`, `SubmissionApiTest`, `ProfileApiTest`, `FormApiTest` | ~45 |
 | Mappers DTO → dominio | `DtoMappersTest` | 18 |
 | Serialización JSON | `SerializationTest` | 13 |
-| Lógica de dominio | `AccessibilityStateTest`, `PlaceFilterTest` | 17 |
+| Lógica de dominio | `AccessibilityStateTest`, `PlaceFilterTest`, `NearbyDistanceFormatTest` | 19 |
 | Accesibilidad WCAG | `WcagContrastTest` | 8 |
-| Accesibilidad Compose (semántica, touch targets) | `ComposeAccessibilityTest`, `AccessibilityStateChipTest`, `DrawerMenuAccessibilityTest`, `MapControlButtonsTest`, `SearchBarAccessibilityTest`, `AuthScreenAccessibilityTest`, `PlaceDetailScreenAccessibilityTest`, `ContributeScreenAccessibilityTest` | ~30 |
+| Componentes accesibles | `ComposeAccessibilityTest`, `AccessibilityStateChipTest`, `DrawerMenuAccessibilityTest`, `DrawerMenuItemTest`, `MapControlButtonsTest`, `SearchBarAccessibilityTest`, `AuthScreenAccessibilityTest`, `PlaceDetailScreenAccessibilityTest`, `ContributeScreenAccessibilityTest` | ~33 |
 | Instrumentados Android (e2e) | `androidTest/SmokeTest.kt`, `androidTest/NetworkSecurityConfigTest.kt` | 2 |
 
 ## Configuración añadida
@@ -109,7 +109,7 @@ Refactor mínimo: ningún archivo fuera de `data/api/` y `data/auth/` cambia.
 - ✅ `loadArea` guarda mensaje de error en failure.
 - ✅ `bootstrap` centra en `selectedPlace` y skipea location.
 - ✅ `bootstrap` pide location si no hay place seleccionado.
-- ✅ `refreshLocation` usa fallback (Madrid centro) cuando no hay permiso.
+- ✅ `refreshLocation` usa fallback (Oviedo centro) cuando no hay permiso.
 - ✅ `onMyLocationClick` actualiza center + zoom 16, no-op si no hay location.
 - ✅ Zoom clamp 5..20.
 - ✅ Filter setters (query, categories, states, clear).
@@ -196,7 +196,39 @@ Refactor mínimo: ningún archivo fuera de `data/api/` y `data/auth/` cambia.
 - ✅ `SmokeTest`: arranca `MainActivity` con permisos de ubicación concedidos y verifica que "AccessPath" + "Iniciar sesion" se muestran (estado inicial sin sesión).
 - ✅ `NetworkSecurityConfigTest`: verifica que el recurso `network_security_config.xml` existe y está bien referenciado.
 
-## Cómo correr los tests
+### `ui/saved/` — Sitios guardados
+
+`SavedPlacesViewModelTest` (11 tests): carga con exito, error de red, lista
+vacia (no es error), reintento, guardar y quitar de forma optimista,
+rollback cuando la API falla, ids no numericos y emision del flow de estado.
+
+Los ViewModels se prueban inyectando las operaciones de `PlaceApi`
+(`savedPlaces`, `savePlace`, `unsavePlace`), de modo que los tests no
+necesitan red. `PlaceApi.savedPlacesOverride` permite ademas el override
+global por test (se resetea en `test/TestResets.kt`).
+
+### `ui/nearby/` — Sitios cercanos
+
+`NearbyPlacesViewModelTest` (6 tests): carga con exito, error, lista vacia,
+parametros enviados al endpoint, reintento y estado inicial.
+
+`NearbyDistanceFormatTest` (2 tests): formato de la distancia ("350 m",
+"1,2 km", "5 km").
+
+## Pantallas nuevas
+
+| Pantalla | Fichero | Origen |
+|---|---|---|
+| Configuracion (modo oscuro + perfil de accesibilidad) | `ui/settings/SettingsScreen.kt` | Menu lateral > Configuracion |
+| Mis perfil de accesibilidad (reutilizable) | `ui/profile/AccessibilityProfileContent.kt` | Se incrusta en Configuracion |
+| Sitios guardados | `ui/saved/SavedPlacesScreen.kt` | Menu lateral > Sitios Guardados |
+| Sitios cercanos | `ui/nearby/NearbyPlacesSheet.kt` | FAB en el mapa |
+| Boton flotante del mapa | `ui/components/MapFab.kt` | Pantalla del mapa |
+
+El FAB de sitios cercanos se oculta cuando hay un sitio seleccionado (la
+modal del mapa tiene prioridad) y reaparece al cerrar la modal.
+
+## Como correr los tests
 
 ```bash
 # Unit + integration + a11y UI (todos los comunes, sin necesidad de emulador)

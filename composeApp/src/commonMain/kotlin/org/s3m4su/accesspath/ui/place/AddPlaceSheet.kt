@@ -46,9 +46,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.api.AutocompleteItemDto
 import org.s3m4su.accesspath.data.api.PlaceApi
-import org.s3m4su.accesspath.data.api.PlaceDto
 import org.s3m4su.accesspath.data.api.PlacePrefillDto
 import org.s3m4su.accesspath.data.api.ResolvedLinkDto
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
@@ -59,7 +59,7 @@ import kotlin.uuid.Uuid
 @Composable
 fun AddPlaceSheet(
     onDismiss: () -> Unit,
-    onPlaceAdded: (PlaceDto) -> Unit
+    onPlaceAdded: (Place) -> Unit
 ) {
     val colors = AccessPathTheme.colors
     val scope = rememberCoroutineScope()
@@ -286,7 +286,7 @@ fun AddPlaceSheet(
                                                 error = null
                                                 // El backend resuelve este id contra el
                                                 // catalogo activo (o contra el lugar local).
-                                                PlaceApi.importFromCatalog(item.source, item.externalId, item.localPlaceId)
+                                                PlaceApi.importPlace(item.source, item.externalId, item.localPlaceId)
                                                     .onSuccess { place ->
                                                         onPlaceAdded(place)
                                                         onDismiss()
@@ -376,7 +376,7 @@ fun AddPlaceSheet(
                                 scope.launch {
                                     isImporting = true
                                     error = null
-                                    PlaceApi.importFromCatalog(item.source, item.externalId)
+                                    PlaceApi.importPlace(item.source, item.externalId)
                                         .onSuccess { place ->
                                             onPlaceAdded(place)
                                             onDismiss()

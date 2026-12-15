@@ -58,3 +58,12 @@ enum class PlaceCategory {
         OTHER -> "Otro"
     }
 }
+
+/**
+ * Sitio cercano con la distancia al origen de la busqueda. Solo se
+ * devuelven sitios ya valorados (con datos de accesibilidad).
+ */
+data class NearbyPlace(
+    val place: Place,
+    val distanceKm: Double
+)

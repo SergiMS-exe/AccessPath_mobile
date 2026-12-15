@@ -92,6 +92,7 @@ fun PlaceDetailScreen(
     place: Place,
     onBack: () -> Unit,
     onContribute: (Place) -> Unit = {},
+    onPlaceUpdated: ((Place) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = AccessPathTheme.colors
@@ -108,6 +109,20 @@ fun PlaceDetailScreen(
     var showMySubmissionDialog by remember { mutableStateOf(false) }
 
     val detail = state.detail
+    // Propaga al padre el estado actualizado (para que el bottom sheet del
+    // mapa no se quede con el semaforo antiguo al volver).
+    LaunchedEffect(detail) {
+        val d = detail ?: return@LaunchedEffect
+        onPlaceUpdated?.invoke(
+            place.copy(
+                name = d.name,
+                address = d.address.ifEmpty { place.address },
+                description = d.description ?: place.description,
+                dimensions = d.accessibility.dimensions,
+                overallState = d.accessibility.overallState
+            )
+        )
+    }
     val dimensions = detail?.accessibility?.dimensions ?: place.dimensions
     val galleryPhotos = remember(detail) {
         detail?.submissions.orEmpty().flatMap { sub -> sub.photos.map { it.url } }

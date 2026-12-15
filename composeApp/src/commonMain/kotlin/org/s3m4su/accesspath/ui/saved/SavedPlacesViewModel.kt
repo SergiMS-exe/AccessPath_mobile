@@ -1,0 +1,132 @@
+package org.s3m4su.accesspath.ui.saved
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.api.PlaceApi
+
+/**
+ * Estado de la pantalla de sitios guardados (favoritos).
+ *
+ * La lista vacia NO es un error: significa que el usuario todavia no ha
+ * guardado ningun sitio. El error solo aparece cuando la peticion falla.
+ */
+data class SavedPlacesUiState(
+    val loading: Boolean = true,
+    val places: List<Place> = emptyList(),
+    val error: String? = null
+)
+
+/**
+ * Vista model de los sitios guardados del usuario.
+ *
+ * Las tres operaciones (cargar, guardar y quitar) se inyectan por constructor
+ * para poder sustituirse en los tests: por defecto delegan en [PlaceApi], que
+ * ya expone `savedPlacesOverride` para la carga. Asi el test puede simular
+ * tanto la carga como el guardado/quitado sin tocar la capa de red.
+ */
+class SavedPlacesViewModel(
+    private val fetchSavedPlaces: suspend () -> Result<List<Place>> = { PlaceApi.savedPlaces() },
+    private val savePlaceCall: suspend (Long) -> Result<Unit> = { PlaceApi.savePlace(it) },
+    private val unsavePlaceCall: suspend (Long) -> Result<Unit> = { PlaceApi.unsavePlace(it) }
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(SavedPlacesUiState())
+    val state: StateFlow<SavedPlacesUiState> = _state.asStateFlow()
+
+    init {
+        load()
+    }
+
+    /**
+     * Carga los sitios guardados del usuario (GET /me/saved-places). Es
+     * idempotente: se puede volver a llamar para reintentar.
+     */
+    fun load() {
+        _state.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            fetchSavedPlaces()
+                .onSuccess { places ->
+                    _state.update { it.copy(loading = false, places = places, error = null) }
+                }
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = e.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudieron cargar los sitios guardados. Comprueba tu conexion."
+                        )
+                    }
+                }
+        }
+    }
+
+    /**
+     * Guarda un sitio en los favoritos de forma optimista: la lista se
+     * actualiza al instante y, si la API falla, se restaura la lista anterior
+     * y se avisa con el error.
+     */
+    fun save(place: Place) {
+        val id = place.id.toLongOrNull()
+        if (id == null) {
+            _state.update { it.copy(error = "No se pudo guardar el sitio.") }
+            return
+        }
+        val previous = _state.value.places
+        _state.update {
+            it.copy(
+                places = it.places.filterNot { p -> p.id == place.id } + place,
+                error = null
+            )
+        }
+        viewModelScope.launch {
+            savePlaceCall(id)
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            places = previous,
+                            error = e.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudo guardar el sitio."
+                        )
+                    }
+                }
+        }
+    }
+
+    /**
+     * Quita un sitio de los favoritos de forma optimista: la fila desaparece al
+     * instante y, si la API falla, se restaura la lista anterior y se avisa con
+     * el error.
+     */
+    fun unsave(place: Place) {
+        val id = place.id.toLongOrNull()
+        if (id == null) {
+            _state.update { it.copy(error = "No se pudo quitar el sitio.") }
+            return
+        }
+        val previous = _state.value.places
+        _state.update {
+            it.copy(
+                places = it.places.filterNot { p -> p.id == place.id },
+                error = null
+            )
+        }
+        viewModelScope.launch {
+            unsavePlaceCall(id)
+                .onFailure { e ->
+                    _state.update {
+                        it.copy(
+                            places = previous,
+                            error = e.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudo quitar el sitio."
+                        )
+                    }
+                }
+        }
+    }
+}

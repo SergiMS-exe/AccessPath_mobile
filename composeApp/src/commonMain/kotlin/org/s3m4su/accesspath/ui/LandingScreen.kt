@@ -1,6 +1,13 @@
 package org.s3m4su.accesspath.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,42 +38,53 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.Place
-import org.s3m4su.accesspath.data.api.toDomain
 import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.location.createLocationService
 import org.s3m4su.accesspath.map.MapBounds
+import org.s3m4su.accesspath.map.MapCameraState
 import org.s3m4su.accesspath.map.MapViewWithMarkers
 import org.s3m4su.accesspath.ui.components.DrawerMenu
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.components.MapControlButtons
+import org.s3m4su.accesspath.ui.components.MapFab
 import org.s3m4su.accesspath.ui.components.PlaceBottomSheet
 import org.s3m4su.accesspath.ui.components.SearchBar
 import org.s3m4su.accesspath.ui.components.UserProfile
 import org.s3m4su.accesspath.ui.landing.applyFilter
+import org.s3m4su.accesspath.ui.nearby.NearbyPlacesSheet
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
+/**
+ * Pantalla principal: mapa + busqueda + menu lateral.
+ * [onOpenSettings] abre la pantalla de Configuracion, que es donde viven el
+ * perfil de accesibilidad y el modo oscuro/claro. [onOpenProfile] se mantiene
+ * para la pantalla de perfil autonomous (el acceso habitual es Configuracion).
+ */
 @Composable
 fun LandingScreen(
     onRequestPermission: (suspend () -> Boolean)? = null,
     selectedPlace: Place? = null,
     onSelectedPlaceChange: (Place?) -> Unit = {},
     onPlaceDetails: (Place) -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onOpenSavedPlaces: () -> Unit = {}
 ) {
-    val isDarkMode = AccessPathTheme.isDark
-    val onDarkModeToggle = AccessPathTheme.toggleDarkMode
-
     val viewModel: LandingViewModel = viewModel(key = "landing") { LandingViewModel() }
     val state by viewModel.state.collectAsState()
 
@@ -91,11 +110,29 @@ fun LandingScreen(
         viewModel.bootstrap(selectedPlace, locationService, onRequestPermission)
     }
 
+    // Sitios guardados del usuario (para el corazon de la ficha).
+    LaunchedEffect(Unit) { viewModel.loadSavedPlaces() }
+
     // Primera carga: en cuanto el mapa reporta su primera region visible.
     LaunchedEffect(state.mapBounds) {
         val b = state.mapBounds
         if (b != null && state.loadedBounds == null) viewModel.loadArea(b)
     }
+
+    // Al volver al mapa (p.ej. tras valorar o cerrar el detalle) recargamos
+    // los pines para reflejar estados de accesibilidad actualizados.
+    LaunchedEffect(Unit) {
+        val b = state.mapBounds
+        if (b != null && state.loadedBounds != null) viewModel.refreshArea(b)
+    }
+
+    val displayedSelectedPlace = selectedPlace?.let { sp ->
+        state.places.firstOrNull { it.id == sp.id } ?: sp
+    }
+
+    // Hoja de sitios cercanos: se abre desde el FAB del mapa y se oculta
+    // mientras hay un sitio seleccionado (la modal de abajo tiene prioridad).
+    var showNearbySheet by remember { mutableStateOf(false) }
 
     val showSearchArea = remember(state.mapBounds, state.loadedBounds) {
         val current = state.mapBounds
@@ -109,16 +146,16 @@ fun LandingScreen(
             DrawerMenu(
                 userProfile = userProfile,
                 selectedItem = state.selectedMenuItem,
-                isDarkMode = isDarkMode,
                 onItemSelected = { item ->
                     scope.launch { drawerState.close() }
-                    if (item == DrawerMenuItem.ACCESSIBILITY_PROFILE) {
-                        onOpenProfile()
-                    } else {
-                        viewModel.onMenuItemSelected(item)
+                    // El perfil de accesibilidad y el modo oscuro viven
+                    // dentro de Configuracion.
+                    when (item) {
+                        DrawerMenuItem.SETTINGS -> onOpenSettings()
+                        DrawerMenuItem.SAVED_PLACES -> onOpenSavedPlaces()
+                        else -> viewModel.onMenuItemSelected(item)
                     }
                 },
-                onDarkModeToggle = onDarkModeToggle,
                 onLogout = {
                     scope.launch { drawerState.close() }
                     AuthRepository.logout()
@@ -139,7 +176,18 @@ fun LandingScreen(
                         onSelectedPlaceChange(place)
                         viewModel.onPlaceClicked(place)
                     },
-                    onCameraIdle = { viewModel.onCameraIdle(it) }
+                    onCameraIdle = { cam: MapCameraState ->
+                        viewModel.onCameraIdle(
+                            bounds = cam.bounds,
+                            center = Location(cam.latitude, cam.longitude),
+                            zoom = cam.zoom
+                        )
+                    },
+                    onMapClick = {
+                        if (selectedPlace != null) {
+                            onSelectedPlaceChange(null)
+                        }
+                    }
                 )
             }
 
@@ -177,10 +225,9 @@ fun LandingScreen(
                         onSelectedPlaceChange(place)
                         viewModel.onPlaceSelectedFromSearch(place)
                     },
-                    onPlaceAdded = { dto ->
-                        val newPlace = dto.toDomain()
-                        viewModel.onPlaceAdded(dto)
-                        onSelectedPlaceChange(newPlace)
+                    onPlaceAdded = { place ->
+                        viewModel.onPlaceAdded(place)
+                        onSelectedPlaceChange(place)
                     }
                 )
 
@@ -225,41 +272,66 @@ fun LandingScreen(
                         }
                     }
                 }
-            }
 
-            AnimatedVisibility(
-                visible = showSearchArea,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 88.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = AccessPathTheme.colors.primary,
-                    shadowElevation = 6.dp,
-                    modifier = Modifier.clickable {
-                        state.mapBounds?.let { b -> viewModel.loadArea(b) }
-                    }
+                // Va dentro de la misma Column que la barra de busqueda para
+                // que nunca se solapen, independientemente del alto de esta.
+                AnimatedVisibility(
+                    visible = showSearchArea,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "Buscar en esta zona",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = Color.White
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = AccessPathTheme.colors.primary,
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clickable(
+                                    onClickLabel = "Cargar lugares en esta zona",
+                                    role = Role.Button
+                                ) {
+                                    state.mapBounds?.let { b -> viewModel.loadArea(b) }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Buscar en esta zona",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
                 }
+            }
+
+            // FAB de sitios cercanos. Se oculta cuando hay un sitio
+            // seleccionado para no pisar la modal de abajo.
+            if (selectedPlace == null && !showNearbySheet) {
+                MapFab(
+                    onClick = {
+                        focusManager.clearFocus()
+                        showNearbySheet = true
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 16.dp, bottom = 24.dp)
+                )
             }
 
             MapControlButtons(
@@ -280,13 +352,46 @@ fun LandingScreen(
                     .padding(end = 16.dp, bottom = 100.dp)
             )
 
-            selectedPlace?.let { place ->
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                ) {
+            if (showNearbySheet) {
+                state.mapCenter?.let { center ->
+                    NearbyPlacesSheet(
+                        center = center,
+                        radiusKm = 5.0,
+                        onDismiss = { showNearbySheet = false },
+                        onPlaceSelected = { place ->
+                            showNearbySheet = false
+                            onSelectedPlaceChange(place)
+                            viewModel.onPlaceClicked(place)
+                        }
+                    )
+                }
+            }
+
+            AnimatedContent(
+                targetState = displayedSelectedPlace,
+                transitionSpec = {
+                    if (targetState != null) {
+                        (slideInVertically(
+                            animationSpec = tween(300)
+                        ) { height -> height } + fadeIn(tween(200))).togetherWith(
+                            fadeOut(tween(150))
+                        )
+                    } else {
+                        fadeIn(tween(150)).togetherWith(
+                            slideOutVertically(
+                                animationSpec = tween(250)
+                            ) { height -> height } + fadeOut(tween(200))
+                        )
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+                label = "placeModal"
+            ) { place ->
+                if (place != null) {
                     PlaceBottomSheet(
                         place = place,
+                        isSaved = state.savedPlaceIds.contains(place.id),
+                        onToggleSaved = { viewModel.toggleSavedPlace(place) },
                         onDismiss = { onSelectedPlaceChange(null) },
                         onDetailsClick = { onPlaceDetails(place) },
                         onNavigateClick = {

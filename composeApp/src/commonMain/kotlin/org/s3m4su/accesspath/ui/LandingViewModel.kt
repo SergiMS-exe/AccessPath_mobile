@@ -11,7 +11,6 @@ import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.api.PlaceApi
-import org.s3m4su.accesspath.data.api.PlaceDto
 import org.s3m4su.accesspath.data.api.toDomain
 import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.location.Location
@@ -38,8 +37,13 @@ data class LandingUiState(
     val filter: PlaceFilter = PlaceFilter(),
     val searchActive: Boolean = false,
     val selectedMenuItem: DrawerMenuItem = DrawerMenuItem.HOME,
-    val username: String = ""
+    val username: String = "",
+    // Ids de los sitios guardados por el usuario (para pintar el corazon).
+    val savedPlaceIds: Set<String> = emptySet()
 )
+
+/** Ubicacion por defecto (centro de Oviedo, Asturias) si no hay GPS/permiso. */
+val defaultLocation = Location(43.3619, -5.8494)
 
 class LandingViewModel : ViewModel() {
 
@@ -48,9 +52,19 @@ class LandingViewModel : ViewModel() {
 
     // ---------- Mapa: region visible y carga ----------
 
-    /** Actualiza la region visible reportada por la camara del mapa. */
-    fun onCameraIdle(bounds: MapBounds) {
-        _state.update { it.copy(mapBounds = bounds) }
+    /**
+     * Actualiza el estado con lo reportado por la camara del mapa. Ademas de
+     * la region visible sincroniza centro y zoom para que los botones +/- y
+     * "Mi ubicacion" partan de la camara real tras pan/pinch.
+     */
+    fun onCameraIdle(bounds: MapBounds, center: Location? = null, zoom: Float? = null) {
+        _state.update {
+            it.copy(
+                mapBounds = bounds,
+                mapCenter = center ?: it.mapCenter,
+                zoom = zoom ?: it.zoom
+            )
+        }
     }
 
     /**
@@ -59,6 +73,16 @@ class LandingViewModel : ViewModel() {
      */
     fun loadArea(bounds: MapBounds) {
         if (_state.value.loadedBounds == bounds) return
+        fetchArea(bounds)
+    }
+
+    /** Recarga la zona actual aunque sus bounds ya estuvieran cargados. */
+    fun refreshArea(bounds: MapBounds? = _state.value.mapBounds) {
+        val b = bounds ?: return
+        fetchArea(b)
+    }
+
+    private fun fetchArea(bounds: MapBounds) {
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             PlaceApi.mapPins(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng)
@@ -98,7 +122,7 @@ class LandingViewModel : ViewModel() {
             _state.update {
                 it.copy(
                     currentLocation = loc,
-                    mapCenter = loc ?: it.currentLocation ?: Location(40.4168, -3.7038)
+                    mapCenter = loc ?: it.currentLocation ?: defaultLocation
                 )
             }
         }
@@ -152,12 +176,11 @@ class LandingViewModel : ViewModel() {
      * asi que no vendra del endpoint del mapa. Lo anadimos localmente para poder
      * seleccionarlo y valorarlo.
      */
-    fun onPlaceAdded(dto: PlaceDto) {
-        val newPlace = dto.toDomain()
+    fun onPlaceAdded(place: Place) {
         _state.update {
             it.copy(
-                places = it.places + newPlace,
-                mapCenter = Location(dto.latitude, dto.longitude),
+                places = it.places.filterNot { p -> p.id == place.id } + place,
+                mapCenter = Location(place.latitude, place.longitude),
                 filter = it.filter.copy(query = "")
             )
         }
@@ -185,6 +208,50 @@ class LandingViewModel : ViewModel() {
 
     fun onSearchActiveChange(active: Boolean) =
         _state.update { it.copy(searchActive = active) }
+
+    // ---------- Sitios guardados ----------
+
+    /**
+     * Carga que sitios tiene guardados el usuario. Solo se usan los ids para
+     * pintar el corazon de la ficha; el listado completo vive en su pantalla.
+     */
+    fun loadSavedPlaces() {
+        viewModelScope.launch {
+            PlaceApi.savedPlaces()
+                .onSuccess { places ->
+                    _state.update { it.copy(savedPlaceIds = places.map { p -> p.id }.toSet()) }
+                }
+                // Si falla (sin sesion, red...), no tocamos el estado: la app
+                // sigue funcionando, solo no muestra el corazon.
+        }
+    }
+
+    /**
+     * Guarda o quita un sitio de los favoritos. Es optimista: el corazon
+     * cambia al instante y, si la API falla, se revierte.
+     */
+    fun toggleSavedPlace(place: Place) {
+        val id = place.id
+        val idLong = id.toLongOrNull()
+        if (idLong == null) return
+
+        val wasSaved = _state.value.savedPlaceIds.contains(id)
+        _state.update {
+            it.copy(
+                savedPlaceIds = if (wasSaved) it.savedPlaceIds - id else it.savedPlaceIds + id
+            )
+        }
+        viewModelScope.launch {
+            val result = if (wasSaved) PlaceApi.unsavePlace(idLong) else PlaceApi.savePlace(idLong)
+            result.onFailure {
+                _state.update {
+                    it.copy(
+                        savedPlaceIds = if (wasSaved) it.savedPlaceIds + id else it.savedPlaceIds - id
+                    )
+                }
+            }
+        }
+    }
 
     // ---------- Drawer ----------
 

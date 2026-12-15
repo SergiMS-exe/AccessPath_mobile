@@ -163,7 +163,7 @@ Objeto singleton con 7 lugares ficticios en Madrid (lat ~40.41, lon ~-3.70).
 ## Pantallas e interfaces de usuario
 
 ### `LandingScreen` — pantalla principal
-- Mapa a pantalla completa centrado en la ubicación del usuario (o Madrid como fallback)
+- Mapa a pantalla completa centrado en la ubicación del usuario (o Oviedo como fallback)
 - 7 marcadores con colores según nivel de accesibilidad
 - Controles de mapa (zoom + / zoom −, centrar en usuario) a la derecha
 - `TopSearchBar` con icono de menú (abre drawer) e icono de búsqueda

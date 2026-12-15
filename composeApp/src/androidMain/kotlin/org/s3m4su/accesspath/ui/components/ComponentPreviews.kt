@@ -143,9 +143,7 @@ fun DrawerMenuHomeLightPreview() {
         DrawerMenu(
             userProfile = previewUserContributor,
             selectedItem = DrawerMenuItem.HOME,
-            isDarkMode = false,
             onItemSelected = {},
-            onDarkModeToggle = {},
             onLogout = {}
         )
     }
@@ -158,9 +156,7 @@ fun DrawerMenuSavedDarkPreview() {
         DrawerMenu(
             userProfile = previewUserContributor,
             selectedItem = DrawerMenuItem.SAVED_PLACES,
-            isDarkMode = true,
             onItemSelected = {},
-            onDarkModeToggle = {},
             onLogout = {}
         )
     }
@@ -173,9 +169,7 @@ fun DrawerMenuBasicUserPreview() {
         DrawerMenu(
             userProfile = previewUserBasic,
             selectedItem = DrawerMenuItem.MY_REVIEWS,
-            isDarkMode = false,
             onItemSelected = {},
-            onDarkModeToggle = {},
             onLogout = {}
         )
     }
