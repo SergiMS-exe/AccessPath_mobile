@@ -11,11 +11,10 @@ plugins {
     alias(libs.plugins.buildkonfig)
 }
 
-// Lee local.properties una vez por build y expone sus valores al plugin buildkonfig.
-// local.properties esta en .gitignore: cada desarrollador (y CI) define sus
-// propias API_BASE_URL / MAPS_API_KEY localmente. La build falla si falta
-// API_BASE_URL para evitar que se compile un APK apuntando a un dominio
-// fantasma.
+// Lee local.properties una vez por build y expone API_BASE_URL al plugin buildkonfig.
+// local.properties esta en .gitignore: cada desarrollador (y CI) define su
+// propia API_BASE_URL localmente. La build falla si falta para evitar que se
+// compile un APK apuntando a un dominio fantasma.
 val localProps = Properties().apply {
     val f = rootProject.file("local.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -38,25 +37,6 @@ buildkonfig {
         buildConfigField(FieldSpec.Type.STRING, "API_BASE_URL", apiBaseUrl)
     }
 
-    // MAPS_API_KEY viaja al AndroidManifest via manifestPlaceholders mas abajo.
-    // Aun asi la exponemos aqui para mantener un unico punto de lectura desde
-    // local.properties y poder usarla desde Kotlin si algun dia hace falta.
-    targetConfigs {
-        create("release") {
-            buildConfigField(
-                FieldSpec.Type.STRING,
-                "MAPS_API_KEY",
-                localProps.getProperty("MAPS_API_KEY", "")
-            )
-        }
-        create("debug") {
-            buildConfigField(
-                FieldSpec.Type.STRING,
-                "MAPS_API_KEY",
-                localProps.getProperty("MAPS_API_KEY", "")
-            )
-        }
-    }
 }
 
 kotlin {
@@ -80,9 +60,8 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.ui.tooling.preview)
             implementation(libs.androidx.activity.compose)
-            implementation(libs.google.maps.compose)
+            implementation(libs.maplibre.android)
             implementation(libs.play.services.location)
-            implementation(libs.play.services.maps)
             implementation(libs.ktor.client.okhttp)
         }
         iosMain.dependencies {
@@ -147,11 +126,6 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // El MAPS_API_KEY se inyecta en el AndroidManifest.xml (vía placeholder)
-        // Y se expone a Kotlin vía buildkonfig. Ambos leen del mismo `localProps`
-        // cargado arriba, así que solo se lee el fichero una vez por build.
-        manifestPlaceholders["MAPS_API_KEY"] =
-            localProps.getProperty("MAPS_API_KEY", "")
     }
     packaging {
         resources {

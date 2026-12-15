@@ -12,6 +12,14 @@ data class MapBounds(
     val maxLng: Double
 )
 
+/** Estado completo de la camara tras moverse: region visible, centro y zoom. */
+data class MapCameraState(
+    val bounds: MapBounds,
+    val latitude: Double,
+    val longitude: Double,
+    val zoom: Float
+)
+
 @Composable
 expect fun MapView(
     modifier: Modifier,
@@ -28,6 +36,8 @@ expect fun MapViewWithMarkers(
     zoom: Float = 15f,
     places: List<Place>,
     onPlaceClick: (Place) -> Unit,
-    // Se invoca cuando la camara deja de moverse, con la region visible resultante.
-    onCameraIdle: ((MapBounds) -> Unit)? = null
+    // Se invoca cuando la camara deja de moverse, con region, centro y zoom.
+    onCameraIdle: ((MapCameraState) -> Unit)? = null,
+    // Se invoca al tocar el mapa (tap sin arrastrar).
+    onMapClick: (() -> Unit)? = null
 )

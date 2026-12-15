@@ -23,7 +23,8 @@ actual fun MapViewWithMarkers(
     zoom: Float,
     places: List<Place>,
     onPlaceClick: (Place) -> Unit,
-    onCameraIdle: ((MapBounds) -> Unit)?
+    onCameraIdle: ((MapCameraState) -> Unit)?,
+    onMapClick: (() -> Unit)?
 ) {
     val metersPerZoom = remember(zoom) {
         val baseMeters = 1000.0
@@ -47,12 +48,22 @@ actual fun MapViewWithMarkers(
                 regionDidChangeAnimated: Boolean
             ) {
                 mapView.region.useContents {
+                    val approxZoom = if (span.longitudeDelta > 0.0) {
+                        kotlin.math.log2(360.0 / span.longitudeDelta).toFloat()
+                    } else {
+                        15f
+                    }
                     currentOnCameraIdle.value?.invoke(
-                        MapBounds(
-                            minLat = center.latitude - span.latitudeDelta / 2.0,
-                            maxLat = center.latitude + span.latitudeDelta / 2.0,
-                            minLng = center.longitude - span.longitudeDelta / 2.0,
-                            maxLng = center.longitude + span.longitudeDelta / 2.0
+                        MapCameraState(
+                            bounds = MapBounds(
+                                minLat = center.latitude - span.latitudeDelta / 2.0,
+                                maxLat = center.latitude + span.latitudeDelta / 2.0,
+                                minLng = center.longitude - span.longitudeDelta / 2.0,
+                                maxLng = center.longitude + span.longitudeDelta / 2.0
+                            ),
+                            latitude = center.latitude,
+                            longitude = center.longitude,
+                            zoom = approxZoom
                         )
                     )
                 }
@@ -164,6 +175,7 @@ actual fun MapView(
         zoom = zoom,
         places = emptyList(),
         onPlaceClick = {},
-        onCameraIdle = null
+        onCameraIdle = null,
+        onMapClick = null
     )
 }
