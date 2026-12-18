@@ -160,6 +160,56 @@ class ContributeViewModelTest {
     }
 
     @Test
+    fun `savePhoto rejects blank data and sends photo on success`() = runTest {
+        var sentPhotos = -1
+        SubmissionApi.saveOverride = { request ->
+            sentPhotos = request.photos?.size ?: 0
+            Result.success(Unit)
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.savePhoto("   ")
+        assertEquals(false, vm.state.value.photoSaved)
+        assertEquals(-1, sentPhotos)
+
+        vm.savePhoto("YWJj")
+        assertEquals(true, vm.state.value.photoSaved)
+        assertEquals(1, sentPhotos)
+    }
+
+    @Test
+    fun `savePhoto failure stores an error`() = runTest {
+        SubmissionApi.saveOverride = { Result.failure(RuntimeException("fail")) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.savePhoto("YWJj")
+        assertEquals(false, vm.state.value.photoSaved)
+        assertNotNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `editing comment or photo clears their saved flags`() = runTest {
+        SubmissionApi.saveOverride = { Result.success(Unit) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.saveComment("hola")
+        vm.savePhoto("YWJj")
+        assertTrue(vm.state.value.commentSaved)
+        assertTrue(vm.state.value.photoSaved)
+
+        vm.onCommentEdited()
+        vm.onPhotoEdited()
+        assertEquals(false, vm.state.value.commentSaved)
+        assertEquals(false, vm.state.value.photoSaved)
+    }
+
+    @Test
+    fun `clearError removes the visible error`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.failure(RuntimeException("fail")) }
+        val vm = ContributeViewModel(placeId = 1L)
+        assertNotNull(vm.state.value.error)
+        vm.clearError()
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
     fun `loadNextQuestion clears error before reloading`() = runTest {
         ContributionApi.nextQuestionOverride = { Result.failure(RuntimeException("offline")) }
         val vm = ContributeViewModel(placeId = 1L)

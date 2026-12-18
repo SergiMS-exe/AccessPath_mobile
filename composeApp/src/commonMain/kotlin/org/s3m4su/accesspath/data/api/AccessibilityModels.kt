@@ -257,6 +257,7 @@ data class PlaceMapItemDto(
     val latitude: Double,
     val longitude: Double,
     val description: String? = null,
+    val category: String? = null,
     val dimensions: List<DimensionScoreDto> = emptyList(),
     @SerialName("overall_state") val overallState: String = "no_data"
 )
@@ -279,6 +280,7 @@ fun PlaceMapItemDto.toDomain() = org.s3m4su.accesspath.data.Place(
     address = address ?: "",
     latitude = latitude,
     longitude = longitude,
+    category = placeCategoryFromApi(category),
     description = description,
     dimensions = dimensions.map { it.toDomain() },
     overallState = AccessibilityState.fromApi(overallState)

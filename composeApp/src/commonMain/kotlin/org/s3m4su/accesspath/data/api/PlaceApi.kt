@@ -15,6 +15,9 @@ import org.s3m4su.accesspath.data.NearbyPlace
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.PlaceDetail
 
+/** Tamano de pagina para el listado paginado de sitios cercanos. */
+const val NEARBY_PAGE_SIZE = 20
+
 @Serializable
 private data class ImportFromCatalogBody(
     val source: String,
@@ -45,9 +48,12 @@ object PlaceApi {
     @Volatile internal var importFromCatalogOverride: (suspend (String, String, Long?) -> Result<PlaceDto>)? = null
     @Volatile internal var resolveLinkOverride: (suspend (String) -> Result<ResolvedLinkDto>)? = null
     @Volatile internal var createCommunityOverride:
-        (suspend (String, String, Double, Double) -> Result<PlaceDto>)? = null
+        (suspend (String, String, Double, Double, String?, String?, String?, String?) -> Result<PlaceDto>)? = null
     @Volatile internal var savedPlacesOverride: (suspend () -> Result<List<Place>>)? = null
     @Volatile internal var nearbyOverride: (suspend (Double, Double, Double) -> Result<List<NearbyPlace>>)? = null
+    // Override para tests de paginacion (lat, lng, radio, limit, offset).
+    @Volatile internal var nearbyPageOverride:
+        (suspend (Double, Double, Double, Int, Int) -> Result<List<NearbyPlace>>)? = null
 
     suspend fun search(
         query: String,
@@ -55,7 +61,7 @@ object PlaceApi {
         client: HttpClient = httpClient
     ): Result<List<AutocompleteItemDto>> {
         searchOverride?.let { return it(query, sessionToken) }
-        return runCatching {
+        return apiCatching {
             val response: HttpResponse = client.get("$API_BASE_URL/api/v1/places/search") {
                 parameter("q", query)
                 parameter("session", sessionToken)
@@ -72,7 +78,7 @@ object PlaceApi {
         client: HttpClient = httpClient
     ): Result<List<Place>> {
         mapPinsOverride?.let { return it(minLat, maxLat, minLng, maxLng) }
-        return runCatching {
+        return apiCatching {
             client.get("$API_BASE_URL/api/v1/places/map") {
                 parameter("min_lat", minLat)
                 parameter("max_lat", maxLat)
@@ -85,9 +91,11 @@ object PlaceApi {
 
     suspend fun detail(placeId: Long, client: HttpClient = httpClient): Result<PlaceDetail> {
         detailOverride?.let { return it(placeId) }
-        return runCatching {
+        return apiCatching {
             client.get("$API_BASE_URL/api/v1/places/$placeId")
-                .body<ApiResponse<PlaceDetailDto>>().data!!.toDomain()
+                .body<ApiResponse<PlaceDetailDto>>()
+                .requireData("No se pudo cargar el lugar")
+                .toDomain()
         }
     }
 
@@ -99,12 +107,11 @@ object PlaceApi {
         client: HttpClient = httpClient
     ): Result<PlaceDto> {
         importFromCatalogOverride?.let { return it(source, externalId, placeId) }
-        return runCatching {
+        return apiCatching {
             val response = client.post("$API_BASE_URL/api/v1/places/from-catalog") {
                 setBody(ImportFromCatalogBody(source, externalId, placeId))
             }
-            val body = response.body<ApiResponse<PlaceDto>>()
-            body.data ?: throw IllegalStateException(body.error ?: "No se pudo anyadir el lugar")
+            response.body<ApiResponse<PlaceDto>>().requireData("No se pudo anyadir el lugar")
         }
     }
 
@@ -119,16 +126,19 @@ object PlaceApi {
         placeId: Long? = null,
         client: HttpClient = httpClient
     ): Result<Place> {
-        return importFromCatalog(source, externalId, placeId, client).mapCatching { dto ->
-            val base = dto.toDomain()
-            val detail = detail(dto.id, client).getOrNull() ?: return@mapCatching base
+        val imported = importFromCatalog(source, externalId, placeId, client)
+        if (imported.isFailure) return Result.failure(imported.exceptionOrNull()!!)
+        val dto = imported.getOrThrow()
+        val base = dto.toDomain()
+        val detail = detail(dto.id, client).getOrNull() ?: return Result.success(base)
+        return Result.success(
             base.copy(
                 address = detail.address.ifEmpty { base.address },
                 description = detail.description ?: base.description,
                 dimensions = detail.accessibility.dimensions,
                 overallState = detail.accessibility.overallState
             )
-        }
+        )
     }
 
     /**
@@ -140,26 +150,21 @@ object PlaceApi {
         client: HttpClient = httpClient
     ): Result<ResolvedLinkDto> {
         resolveLinkOverride?.let { return it(url) }
-        return runCatching {
+        return apiCatching {
             val response = client.post("$API_BASE_URL/api/v1/places/resolve-link") {
                 setBody(ResolveLinkBody(url))
             }
-            val body = response.body<ApiResponse<ResolvedLinkDto>>()
-            body.data ?: throw IllegalStateException(body.error ?: "No se pudo leer el enlace")
+            response.body<ApiResponse<ResolvedLinkDto>>().requireData("No se pudo leer el enlace")
         }
     }
 
-    /**
-     * Crea un sitio que no esta en el catalogo. Nace pendiente de moderacion:
-     * no aparece en el mapa publico hasta que se verifica.
-     */
     /**
      * Sitios guardados por el usuario (favoritos). El backend ya devuelve los
      * lugares con su estado de accesibilidad (misma forma que /places/map).
      */
     suspend fun savedPlaces(client: HttpClient = httpClient): Result<List<Place>> {
         savedPlacesOverride?.let { return it() }
-        return runCatching {
+        return apiCatching {
             client.get("$API_BASE_URL/api/v1/me/saved-places")
                 .body<ApiResponse<List<PlaceMapItemDto>>>().data.orEmpty()
                 .map { it.toDomain() }
@@ -170,39 +175,43 @@ object PlaceApi {
     suspend fun savePlace(
         placeId: Long,
         client: HttpClient = httpClient
-    ): Result<Unit> {
-        return runCatching {
-            client.put("$API_BASE_URL/api/v1/me/saved-places/$placeId")
-        }.map { }
+    ): Result<Unit> = apiCatching {
+        client.put("$API_BASE_URL/api/v1/me/saved-places/$placeId")
+        Unit
     }
 
     /** Quita un sitio de los favoritos. Idempotente. */
     suspend fun unsavePlace(
         placeId: Long,
         client: HttpClient = httpClient
-    ): Result<Unit> {
-        return runCatching {
-            client.delete("$API_BASE_URL/api/v1/me/saved-places/$placeId")
-        }.map { }
+    ): Result<Unit> = apiCatching {
+        client.delete("$API_BASE_URL/api/v1/me/saved-places/$placeId")
+        Unit
     }
 
     /**
      * Sitios cercanos YA VALORADOS (el backend filtra por published = true),
      * ordenados por distancia. [radiusKm] en kilometros.
+     *
+     * La lista se pagina con [limit] y [offset]; el backend acota ambos.
      */
     suspend fun nearby(
         latitude: Double,
         longitude: Double,
         radiusKm: Double = 5.0,
+        limit: Int = NEARBY_PAGE_SIZE,
+        offset: Int = 0,
         client: HttpClient = httpClient
     ): Result<List<NearbyPlace>> {
         nearbyOverride?.let { return it(latitude, longitude, radiusKm) }
-        return runCatching {
+        nearbyPageOverride?.let { return it(latitude, longitude, radiusKm, limit, offset) }
+        return apiCatching {
             client.get("$API_BASE_URL/api/v1/places/nearby") {
                 parameter("lat", latitude)
                 parameter("lng", longitude)
                 parameter("radius", radiusKm)
-                parameter("limit", 30)
+                parameter("limit", limit)
+                parameter("offset", offset)
             }.body<ApiResponse<List<NearbyPlaceDto>>>().data.orEmpty()
                 .map { it.toDomain() }
         }
@@ -219,8 +228,10 @@ object PlaceApi {
         googleFtid: String? = null,
         client: HttpClient = httpClient
     ): Result<PlaceDto> {
-        createCommunityOverride?.let { return it(name, address, latitude, longitude) }
-        return runCatching {
+        createCommunityOverride?.let {
+            return it(name, address, latitude, longitude, category, description, sourceUrl, googleFtid)
+        }
+        return apiCatching {
             val response = client.post("$API_BASE_URL/api/v1/places/community") {
                 setBody(
                     CreateCommunityBody(
@@ -235,8 +246,7 @@ object PlaceApi {
                     )
                 )
             }
-            val body = response.body<ApiResponse<PlaceDto>>()
-            body.data ?: throw IllegalStateException(body.error ?: "No se pudo crear el lugar")
+            response.body<ApiResponse<PlaceDto>>().requireData("No se pudo crear el lugar")
         }
     }
 }

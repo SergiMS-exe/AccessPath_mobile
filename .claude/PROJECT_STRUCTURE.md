@@ -25,7 +25,7 @@ La app muestra los lugares en un mapa con marcadores de colores según su nivel 
 | Lenguaje | Kotlin 2.1.0 |
 | UI compartida | Compose Multiplatform 1.7.3 |
 | Plataformas | Android (API 24+) e iOS |
-| Mapas Android | Google Maps Compose 6.4.0 |
+| Mapas Android | MapLibre Android SDK 13.0.0 |
 | Mapas iOS | MapKit (nativo via UIKitView) |
 | Localización Android | Google Play Services Fused Location |
 | Localización iOS | Core Location (CLLocationManager) |
@@ -217,16 +217,8 @@ Objeto singleton con 7 lugares ficticios en Madrid (lat ~40.41, lon ~-3.70).
 
 ## Configuración y claves API
 
-### Clave de Google Maps
-La clave va en `local.properties` (no se sube a git):
-```properties
-MAPS_API_KEY=AIzaSy...
-```
-Se inyecta en el `AndroidManifest.xml` vía el bloque `buildConfigField` en `composeApp/build.gradle.kts`.
-
-### iOS
-El `TEAM_ID` se configura en `iosApp/Configuration/Config.xcconfig`.
-Para compilar en iOS se necesita abrir `iosApp/iosApp.xcodeproj` en Xcode.
+### Mapas
+El mapa usa MapLibre con tiles publicos de OpenFreeMap: no requiere ninguna clave de API.
 
 ---
 

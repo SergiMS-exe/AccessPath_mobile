@@ -2,6 +2,7 @@ package org.s3m4su.accesspath.ui.saved
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,8 @@ class SavedPlacesViewModel(
     private val _state = MutableStateFlow(SavedPlacesUiState())
     val state: StateFlow<SavedPlacesUiState> = _state.asStateFlow()
 
+    private var loadJob: Job? = null
+
     init {
         load()
     }
@@ -48,8 +51,9 @@ class SavedPlacesViewModel(
      * idempotente: se puede volver a llamar para reintentar.
      */
     fun load() {
+        loadJob?.cancel()
         _state.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        loadJob = viewModelScope.launch {
             fetchSavedPlaces()
                 .onSuccess { places ->
                     _state.update { it.copy(loading = false, places = places, error = null) }
@@ -68,8 +72,8 @@ class SavedPlacesViewModel(
 
     /**
      * Guarda un sitio en los favoritos de forma optimista: la lista se
-     * actualiza al instante y, si la API falla, se restaura la lista anterior
-     * y se avisa con el error.
+     * actualiza al instante y, si la API falla, se restaura SOLO la entrada
+     * afectada (sin pisar cambios concurrentes de otros sitios).
      */
     fun save(place: Place) {
         val id = place.id.toLongOrNull()
@@ -77,7 +81,9 @@ class SavedPlacesViewModel(
             _state.update { it.copy(error = "No se pudo guardar el sitio.") }
             return
         }
-        val previous = _state.value.places
+        val snapshot = _state.value.places
+        val previousIndex = snapshot.indexOfFirst { it.id == place.id }
+        val previousPlace = snapshot.getOrNull(previousIndex)
         _state.update {
             it.copy(
                 places = it.places.filterNot { p -> p.id == place.id } + place,
@@ -87,9 +93,16 @@ class SavedPlacesViewModel(
         viewModelScope.launch {
             savePlaceCall(id)
                 .onFailure { e ->
-                    _state.update {
-                        it.copy(
-                            places = previous,
+                    _state.update { current ->
+                        val without = current.places.filterNot { p -> p.id == place.id }
+                        val restored = if (previousPlace != null) {
+                            val idx = previousIndex.coerceIn(0, without.size)
+                            without.toMutableList().apply { add(idx, previousPlace) }
+                        } else {
+                            without
+                        }
+                        current.copy(
+                            places = restored,
                             error = e.message?.takeIf { msg -> msg.isNotBlank() }
                                 ?: "No se pudo guardar el sitio."
                         )
@@ -100,8 +113,7 @@ class SavedPlacesViewModel(
 
     /**
      * Quita un sitio de los favoritos de forma optimista: la fila desaparece al
-     * instante y, si la API falla, se restaura la lista anterior y se avisa con
-     * el error.
+     * instante y, si la API falla, se restaura SOLO la entrada eliminada.
      */
     fun unsave(place: Place) {
         val id = place.id.toLongOrNull()
@@ -109,7 +121,9 @@ class SavedPlacesViewModel(
             _state.update { it.copy(error = "No se pudo quitar el sitio.") }
             return
         }
-        val previous = _state.value.places
+        val snapshot = _state.value.places
+        val previousIndex = snapshot.indexOfFirst { it.id == place.id }
+        val previousPlace = snapshot.getOrNull(previousIndex) ?: place
         _state.update {
             it.copy(
                 places = it.places.filterNot { p -> p.id == place.id },
@@ -119,9 +133,17 @@ class SavedPlacesViewModel(
         viewModelScope.launch {
             unsavePlaceCall(id)
                 .onFailure { e ->
-                    _state.update {
-                        it.copy(
-                            places = previous,
+                    _state.update { current ->
+                        val restored = if (current.places.none { p -> p.id == place.id }) {
+                            val list = current.places.toMutableList()
+                            val idx = previousIndex.coerceIn(0, list.size)
+                            list.add(idx, previousPlace)
+                            list
+                        } else {
+                            current.places
+                        }
+                        current.copy(
+                            places = restored,
                             error = e.message?.takeIf { msg -> msg.isNotBlank() }
                                 ?: "No se pudo quitar el sitio."
                         )

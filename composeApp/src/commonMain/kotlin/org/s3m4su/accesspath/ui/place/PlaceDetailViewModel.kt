@@ -2,8 +2,11 @@ package org.s3m4su.accesspath.ui.place
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.accessibility.PlaceDetail
 import org.s3m4su.accesspath.data.api.PlaceApi
@@ -23,23 +26,37 @@ data class PlaceDetailUiState(
 class PlaceDetailViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(PlaceDetailUiState())
-    val state: StateFlow<PlaceDetailUiState> = _state
+    val state: StateFlow<PlaceDetailUiState> = _state.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var generation: Int = 0
 
     fun load(placeId: Long) {
-        _state.value = _state.value.copy(loading = true, error = null)
-        viewModelScope.launch {
+        loadJob?.cancel()
+        generation++
+        val gen = generation
+        _state.update { it.copy(loading = true, error = null) }
+        loadJob = viewModelScope.launch {
             // El perfil es opcional: si falla (sin red, sin perfil), seguimos sin el.
             val needs = ProfileApi.get().getOrNull()?.needs?.toSet() ?: emptySet()
             PlaceApi.detail(placeId)
-                .onSuccess {
-                    _state.value = PlaceDetailUiState(loading = false, detail = it, userNeeds = needs)
+                .onSuccess { detail ->
+                    if (gen != generation) return@onSuccess
+                    _state.value = PlaceDetailUiState(
+                        loading = false,
+                        detail = detail,
+                        userNeeds = needs
+                    )
                 }
                 .onFailure {
-                    _state.value = _state.value.copy(
-                        loading = false,
-                        userNeeds = needs,
-                        error = "No se pudo cargar el detalle. Comprueba tu conexión."
-                    )
+                    if (gen != generation) return@onFailure
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            userNeeds = needs,
+                            error = "No se pudo cargar el detalle. Comprueba tu conexión."
+                        )
+                    }
                 }
         }
     }

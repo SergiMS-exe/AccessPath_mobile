@@ -50,5 +50,4 @@ jobs:
         # integracion verifique que el plugin buildkonfig no rompe la build.
         run: |
           echo "API_BASE_URL=https://example.com" >> local.properties
-          echo "MAPS_API_KEY=" >> local.properties
           ./gradlew :composeApp:generateBuildKonfig --no-daemon

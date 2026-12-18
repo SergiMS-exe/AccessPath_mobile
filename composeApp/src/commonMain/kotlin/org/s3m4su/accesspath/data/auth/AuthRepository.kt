@@ -25,13 +25,15 @@ object AuthRepository {
 
     private val settings: Settings get() = settingsOverride ?: Settings()
 
-    // Lazy: el primer acceso ocurre DESPUES de que `reset(settings)` haya podido
-    // inyectar el settingsOverride. Si fuera eager, el static init del companion
-    // llamaria a Settings() en JVM (donde no hay Context) antes de que el
-    // @BeforeTest del test pueda sustituirlo.
-    private var _state: MutableStateFlow<AuthState>? = null
-    private fun state0(): MutableStateFlow<AuthState> =
-        _state ?: MutableStateFlow(loadInitial()).also { _state = it }
+    // Lazy con sincronizacion por defecto: el primer acceso crea el StateFlow
+    // de forma thread-safe. Se hace lazy para que el primer acceso ocurra
+    // DESPUES de que `reset(settings)` haya podido inyectar settingsOverride
+    // (en JVM sin Context, Settings() falla si se llama en static init).
+    @Volatile
+    private var stateLazy: Lazy<MutableStateFlow<AuthState>> =
+        lazy { MutableStateFlow(loadInitial()) }
+
+    private fun state0(): MutableStateFlow<AuthState> = stateLazy.value
     val state: StateFlow<AuthState> get() = state0().asStateFlow()
 
     val token: String?
@@ -60,12 +62,11 @@ object AuthRepository {
     }
 
     fun logout() {
-        // Conservamos KEY_REFRESH_TOKEN a proposito: aunque el usuario haga
-        // logout, el refresh token sigue siendo valido para obtener un nuevo
-        // access token en una sesion posterior sin pedir credenciales de nuevo.
-        // El getter `refreshToken` lee siempre de settings (no de state), asi
-        // que sigue accesible despues de logout.
+        // Logout real: borramos tambien el refresh token para que no quede una
+        // credencial de larga duracion en el dispositivo ni pueda reutilizarse
+        // tras cerrar sesion.
         settings.remove(KEY_TOKEN)
+        settings.remove(KEY_REFRESH_TOKEN)
         settings.remove(KEY_USER)
         state0().value = AuthState.Unauthenticated
     }
@@ -78,8 +79,6 @@ object AuthRepository {
     }
 
     private fun clearSettings() {
-        // Reservado para "reset total" (no usado por logout). Logout es
-        // selectivo y vive arriba.
         settings.remove(KEY_TOKEN)
         settings.remove(KEY_REFRESH_TOKEN)
         settings.remove(KEY_USER)
@@ -102,15 +101,11 @@ object AuthRepository {
     }
 
     internal fun reset(newSettings: Settings? = null) {
-        // Si el test no pasa settings (caso comun: solo quiere limpiar overrides
-        // y releer del settingsOverride existente), mantenemos el actual. Si
-        // lo sobrescribimos con null, `loadInitial()` cae a `Settings()` que en
-        // JVM (sin Context) revienta con NullPointerException.
         if (newSettings != null) settingsOverride = newSettings
         loginOverride = null
         registerOverride = null
         newSettings?.let { clearSettings() }
-        _state = MutableStateFlow(loadInitial())
+        stateLazy = lazy { MutableStateFlow(loadInitial()) }
     }
 }
 

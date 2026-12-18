@@ -71,10 +71,32 @@ data class PlaceDto(
     val latitude: Double,
     val longitude: Double,
     val description: String? = null,
+    val category: String? = null,
     @SerialName("created_by")      val createdBy: Long,
     @SerialName("created_at")      val createdAt: String,
     @SerialName("updated_at")      val updatedAt: String
 )
+
+/** Normaliza la categoria que pueda venir del backend a la UI. */
+internal fun placeCategoryFromApi(raw: String?): PlaceCategory {
+    val normalized = raw?.trim()?.lowercase() ?: return PlaceCategory.OTHER
+    return when (normalized) {
+        "restaurant", "restaurante", "food" -> PlaceCategory.RESTAURANT
+        "cafe", "cafeteria", "coffee", "coffee_shop" -> PlaceCategory.CAFE
+        "hotel", "lodging" -> PlaceCategory.HOTEL
+        "museum", "museo" -> PlaceCategory.MUSEUM
+        "theater", "theatre", "teatro" -> PlaceCategory.THEATER
+        "library", "biblioteca" -> PlaceCategory.LIBRARY
+        "shop", "store", "tienda" -> PlaceCategory.SHOP
+        "mall", "shopping_mall" -> PlaceCategory.MALL
+        "hospital" -> PlaceCategory.HOSPITAL
+        "pharmacy", "farmacia" -> PlaceCategory.PHARMACY
+        "park", "parque" -> PlaceCategory.PARK
+        "transport", "transporte", "transit" -> PlaceCategory.TRANSPORT
+        else -> PlaceCategory.entries.firstOrNull { it.name.equals(normalized, ignoreCase = true) }
+            ?: PlaceCategory.OTHER
+    }
+}
 
 // Convierte el DTO plano (importacion de catalogo / CRUD) al modelo de dominio.
 // Un lugar recien importado no tiene contribuciones: estado NO_DATA (gris).
@@ -84,7 +106,7 @@ fun PlaceDto.toDomain(): Place = Place(
     address = address ?: "",
     latitude = latitude,
     longitude = longitude,
-    category = PlaceCategory.OTHER,
+    category = placeCategoryFromApi(category),
     description = description
 )
 
@@ -97,6 +119,7 @@ data class NearbyPlaceDto(
     val latitude: Double,
     val longitude: Double,
     val description: String? = null,
+    val category: String? = null,
     val distance: Double = 0.0,
     val dimensions: List<DimensionScoreDto> = emptyList(),
     @SerialName("overall_state") val overallState: String = "no_data"
@@ -109,6 +132,7 @@ fun NearbyPlaceDto.toDomain() = org.s3m4su.accesspath.data.NearbyPlace(
         address = address ?: "",
         latitude = latitude,
         longitude = longitude,
+        category = placeCategoryFromApi(category),
         description = description,
         dimensions = dimensions.map { it.toDomain() },
         overallState = org.s3m4su.accesspath.data.accessibility.AccessibilityState.fromApi(overallState)

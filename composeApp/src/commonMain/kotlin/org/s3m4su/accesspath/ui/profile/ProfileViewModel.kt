@@ -2,8 +2,11 @@ package org.s3m4su.accesspath.ui.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.api.ProfileApi
 import org.s3m4su.accesspath.data.api.ProfileRequestDto
@@ -24,73 +27,98 @@ data class ProfileUiState(
 class ProfileViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(ProfileUiState())
-    val state: StateFlow<ProfileUiState> = _state
+    val state: StateFlow<ProfileUiState> = _state.asStateFlow()
+
+    private var loadJob: Job? = null
 
     init {
         load()
     }
 
     fun load() {
-        _state.value = _state.value.copy(loading = true, error = null)
-        viewModelScope.launch {
+        loadJob?.cancel()
+        _state.update { it.copy(loading = true, error = null) }
+        loadJob = viewModelScope.launch {
             ProfileApi.get()
                 .onSuccess { profile ->
-                    _state.value = ProfileUiState(
-                        loading = false,
-                        selectedNeeds = profile.needs.toSet(),
-                        hasConsent = profile.hasConsent
-                    )
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            selectedNeeds = profile.needs.toSet(),
+                            hasConsent = profile.hasConsent,
+                            error = null
+                        )
+                    }
                 }
                 .onFailure {
-                    _state.value = _state.value.copy(
-                        loading = false,
-                        error = "No se pudo cargar el perfil."
-                    )
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = "No se pudo cargar el perfil."
+                        )
+                    }
                 }
         }
     }
 
     fun toggleNeed(key: String) {
-        val next = _state.value.selectedNeeds.toMutableSet().apply {
-            if (key in this) remove(key) else add(key)
+        _state.update { current ->
+            val next = current.selectedNeeds.toMutableSet().apply {
+                if (key in this) remove(key) else add(key)
+            }
+            current.copy(selectedNeeds = next, saved = false, error = null)
         }
-        _state.value = _state.value.copy(selectedNeeds = next, saved = false)
     }
 
     /** Guarda necesidades + consentimiento explicito (opt-in). */
     fun save() {
-        val needs = _state.value.selectedNeeds.toList()
-        _state.value = _state.value.copy(saving = true, error = null)
+        val current = _state.value
+        if (current.saving) return
+        val needs = current.selectedNeeds.toList()
+        _state.update { it.copy(saving = true, error = null, saved = false) }
         viewModelScope.launch {
             ProfileApi.set(ProfileRequestDto(needs = needs, consent = true))
                 .onSuccess { profile ->
-                    _state.value = _state.value.copy(
-                        saving = false,
-                        saved = true,
-                        hasConsent = profile.hasConsent,
-                        selectedNeeds = profile.needs.toSet()
-                    )
+                    _state.update {
+                        it.copy(
+                            saving = false,
+                            saved = true,
+                            hasConsent = profile.hasConsent,
+                            selectedNeeds = profile.needs.toSet(),
+                            error = null
+                        )
+                    }
                 }
                 .onFailure {
-                    _state.value = _state.value.copy(saving = false, error = "No se pudo guardar.")
+                    _state.update {
+                        it.copy(saving = false, error = "No se pudo guardar.")
+                    }
                 }
         }
     }
 
     /** Borra el perfil entero y retira el consentimiento. */
     fun delete() {
-        _state.value = _state.value.copy(saving = true, error = null)
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             ProfileApi.delete()
                 .onSuccess {
-                    _state.value = ProfileUiState(
-                        loading = false,
-                        selectedNeeds = emptySet(),
-                        hasConsent = false
-                    )
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            saving = false,
+                            selectedNeeds = emptySet(),
+                            hasConsent = false,
+                            saved = false,
+                            error = null
+                        )
+                    }
                 }
                 .onFailure {
-                    _state.value = _state.value.copy(saving = false, error = "No se pudo borrar.")
+                    _state.update {
+                        it.copy(saving = false, error = "No se pudo borrar.")
+                    }
                 }
         }
     }

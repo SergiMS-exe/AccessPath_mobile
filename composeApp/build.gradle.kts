@@ -132,35 +132,32 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-    // Firma del release.
-    //
-    // IMPORTANTE: esta configuracion usa la DEBUG keystore (~/.android/debug.keystore)
-    // unicamente para que la release sea instalable en un dispositivo de pruebas
-    // sin tener que generar una keystore propia. NO es production-ready:
-    //  - La debug keystore es publica y conocida (cualquiera puede firmar con ella).
-    //  - NO deberia usarse para publicar en Google Play u otros stores.
-    //  - Cambia entre maquinas, asi que dos builds del mismo codigo pueden tener
-    //    firmas distintas y no podran actualizarse in-place.
-    //
-    // Para produccion real:
-    //   1. keytool -genkey -v -keystore release.keystore -alias accesspath \
-    //      -keyalg RSA -keysize 2048 -validity 10000
-    //   2. Mover release.keystore a androidMain/keys/ (gitignored).
-    //   3. Sustituir este bloque signingConfigs por uno que lea el alias/pass de
-    //      local.properties (nunca hardcodearlos en build.gradle.kts).
+    // Firma del release: se toma de local.properties (gitignored) para no
+    // hardcodear credenciales ni usar la debug keystore en produccion.
+    // Propiedades esperadas: RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD,
+    // RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Si no existen, assembleRelease
+    // genera un APK sin firmar (no publicable, pero la build no se rompe).
+    val releaseStorePath: String? = localProps.getProperty("RELEASE_STORE_FILE")
     signingConfigs {
-        create("release") {
-            // Apunta a la debug keystore por defecto de Android Studio.
-            storeFile = file("${System.getProperty("user.home")}/.android/debug.keystore")
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (!releaseStorePath.isNullOrBlank()) {
+            create("release") {
+                storeFile = rootProject.file(releaseStorePath)
+                storePassword = localProps.getProperty("RELEASE_STORE_PASSWORD")
+                keyAlias = localProps.getProperty("RELEASE_KEY_ALIAS")
+                keyPassword = localProps.getProperty("RELEASE_KEY_PASSWORD")
+            }
         }
     }
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            // R8 ofusca y elimina codigo no usado; tambien reduce recursos.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {

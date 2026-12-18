@@ -124,4 +124,105 @@ class NearbyPlacesViewModelTest {
         assertEquals(listOf(place), vm.state.value.places)
         assertEquals(2, calls)
     }
+
+    @Test
+    fun `load requests first page with limit and offset 0`() = runTest {
+        var capturedLimit = -1
+        var capturedOffset = -1
+        PlaceApi.nearbyPageOverride = { _, _, _, limit, offset ->
+            capturedLimit = limit
+            capturedOffset = offset
+            Result.success(emptyList())
+        }
+
+        val vm = NearbyPlacesViewModel()
+        vm.load(40.4168, -3.7038)
+
+        assertEquals(org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE, capturedLimit)
+        assertEquals(0, capturedOffset)
+        assertTrue(vm.state.value.endReached)
+    }
+
+    @Test
+    fun `loadMore appends next page and stops when a short page arrives`() = runTest {
+        val firstPage = (1..org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE).map { i ->
+            nearby(Fixtures.place(id = "$i", name = "Sitio $i"), i * 0.1)
+        }
+        val secondPage = (1..5).map { i ->
+            nearby(Fixtures.place(id = "${100 + i}", name = "Extra $i"), 2.0 + i * 0.1)
+        }
+        var calls = 0
+        var lastOffset = -1
+        PlaceApi.nearbyPageOverride = { _, _, _, limit, offset ->
+            calls++
+            lastOffset = offset
+            assertTrue(limit == org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE)
+            Result.success(if (offset == 0) firstPage else secondPage)
+        }
+
+        val vm = NearbyPlacesViewModel()
+        vm.load(40.4168, -3.7038)
+        assertFalse(vm.state.value.endReached)
+        assertEquals(firstPage.size, vm.state.value.places.size)
+
+        vm.loadMore()
+
+        assertEquals(org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE, lastOffset)
+        assertEquals(firstPage + secondPage, vm.state.value.places)
+        assertTrue(vm.state.value.endReached)
+
+        // Ya no se piden mas paginas tras alcanzar el final.
+        vm.loadMore()
+        assertEquals(2, calls)
+    }
+
+    @Test
+    fun `loadMore failure keeps loaded places and retry recovers`() = runTest {
+        val firstPage = (1..org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE).map { i ->
+            nearby(Fixtures.place(id = "$i"), 0.5)
+        }
+        val secondPage = listOf(nearby(Fixtures.place(id = "99"), 1.5))
+        var calls = 0
+        PlaceApi.nearbyPageOverride = { _, _, _, _, offset ->
+            calls++
+            if (calls == 2) Result.failure(RuntimeException("red caida"))
+            else Result.success(if (offset == 0) firstPage else secondPage)
+        }
+
+        val vm = NearbyPlacesViewModel()
+        vm.load(40.4168, -3.7038)
+        vm.loadMore()
+
+        assertEquals(firstPage, vm.state.value.places)
+        assertNotNull(vm.state.value.error)
+
+        // Sin reintento explicito no se repite automaticamente: llamar a loadMore
+        // con error pendiente es no-op.
+        vm.loadMore()
+        assertEquals(2, calls)
+
+        vm.retry()
+        assertNull(vm.state.value.error)
+        assertEquals(firstPage + secondPage, vm.state.value.places)
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun `loadMore deduplicates places already loaded`() = runTest {
+        val firstPage = (1..org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE).map { i ->
+            nearby(Fixtures.place(id = "$i"), 0.5)
+        }
+        val repeated = firstPage.take(2) + nearby(Fixtures.place(id = "99"), 1.5)
+        PlaceApi.nearbyPageOverride = { _, _, _, _, offset ->
+            Result.success(if (offset == 0) firstPage else repeated)
+        }
+
+        val vm = NearbyPlacesViewModel()
+        vm.load(40.4168, -3.7038)
+        vm.loadMore()
+
+        val ids = vm.state.value.places.map { it.place.id }
+        assertEquals(ids.distinct(), ids)
+        assertEquals(org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE + 1, ids.size)
+    }
 }

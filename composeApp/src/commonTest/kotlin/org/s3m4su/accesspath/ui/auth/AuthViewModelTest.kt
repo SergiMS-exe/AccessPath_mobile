@@ -101,8 +101,8 @@ class AuthViewModelTest {
         vm.switchTab(AuthTab.REGISTER)
         vm.onRegUsernameChange("ana")
         vm.onRegEmailChange("a@b.com")
-        vm.onRegPasswordChange("1234")
-        vm.onRegPasswordConfirmChange("5678")
+        vm.onRegPasswordChange("123456")
+        vm.onRegPasswordConfirmChange("567890")
         vm.submit()
 
         assertEquals(false, vm.state.value.isLoading)
@@ -117,8 +117,8 @@ class AuthViewModelTest {
         vm.switchTab(AuthTab.REGISTER)
         vm.onRegUsernameChange("ana")
         vm.onRegEmailChange("a@b.com")
-        vm.onRegPasswordChange("1234")
-        vm.onRegPasswordConfirmChange("1234")
+        vm.onRegPasswordChange("123456")
+        vm.onRegPasswordConfirmChange("123456")
 
         vm.events.test {
             vm.submit()
@@ -133,8 +133,8 @@ class AuthViewModelTest {
         val vm = AuthViewModel()
         vm.switchTab(AuthTab.REGISTER)
         vm.onRegEmailChange("a@b.com")
-        vm.onRegPasswordChange("1234")
-        vm.onRegPasswordConfirmChange("1234")
+        vm.onRegPasswordChange("123456")
+        vm.onRegPasswordConfirmChange("123456")
         vm.submit()
 
         assertNotNull(vm.state.value.errorMessage)

@@ -19,7 +19,7 @@ object ContributionApi {
         client: HttpClient = httpClient
     ): Result<NextQuestion> {
         nextQuestionOverride?.let { return it(placeId) }
-        return runCatching {
+        return apiCatching {
             client.get("$API_BASE_URL/api/v1/places/$placeId/next-question")
                 .body<ApiResponse<NextQuestionDto>>().data?.toDomain()
                 ?: NextQuestion(criterion = null, options = emptyList())
@@ -31,10 +31,12 @@ object ContributionApi {
         client: HttpClient = httpClient
     ): Result<ContributionResult> {
         saveOverride?.let { return it(request) }
-        return runCatching {
+        return apiCatching {
             client.post("$API_BASE_URL/api/v1/contributions") {
                 setBody(request)
-            }.body<ApiResponse<ContributionResultDto>>().data!!.toDomain()
+            }.body<ApiResponse<ContributionResultDto>>()
+                .requireData("No se pudo guardar la respuesta")
+                .toDomain()
         }
     }
 
@@ -43,9 +45,11 @@ object ContributionApi {
         client: HttpClient = httpClient
     ): Result<ContributionResult> {
         deleteOverride?.let { return it(contributionId) }
-        return runCatching {
+        return apiCatching {
             client.delete("$API_BASE_URL/api/v1/contributions/$contributionId")
-                .body<ApiResponse<ContributionResultDto>>().data!!.toDomain()
+                .body<ApiResponse<ContributionResultDto>>()
+                .requireData("No se pudo deshacer la respuesta")
+                .toDomain()
         }
     }
 }

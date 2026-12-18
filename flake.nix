@@ -151,7 +151,7 @@
                 export JAVA_HOME="${pkgs.jdk17.home}"
 
                 echo "accesspath-mobile: JDK $(java -version 2>&1 | head -1)"
-                echo "  local.properties: MAPS_API_KEY=... y API_BASE_URL=..."
+                echo "  local.properties: API_BASE_URL=..."
                 echo "  ./gradlew :composeApp:assembleDebug"
                 echo "  adb install -r composeApp/build/outputs/apk/debug/composeApp-debug.apk"
                 echo "  sin cable: adb pair IP:PUERTO && adb connect IP:PUERTO"

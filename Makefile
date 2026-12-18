@@ -91,7 +91,7 @@ nix-check:
 # --- Configuracion ------------------------------------------------------
 env: ## Crear local.properties si falta
 	@if [ ! -f "$(LOCAL_PROPS)" ]; then \
-	  printf 'API_BASE_URL=http://%s:8080\nMAPS_API_KEY=\n' "$(EMULATOR_HOST)" > "$(LOCAL_PROPS)"; \
+	  printf 'API_BASE_URL=http://%s:8080\n' "$(EMULATOR_HOST)" > "$(LOCAL_PROPS)"; \
 	  echo "$(GREEN)local.properties creado$(NC) con API_BASE_URL=http://$(EMULATOR_HOST):8080"; \
 	  echo "  (10.0.2.2 es el host visto desde el emulador; para un movil fisico usa la IP LAN)"; \
 	else echo "  local.properties ya existe."; fi

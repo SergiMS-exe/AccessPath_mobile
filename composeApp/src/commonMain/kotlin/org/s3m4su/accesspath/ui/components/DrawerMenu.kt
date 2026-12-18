@@ -149,19 +149,6 @@ fun DrawerMenu(
         Spacer(modifier = Modifier.height(8.dp))
 
         DrawerMenuItemRow(
-            icon = Icons.Default.Star,
-            label = "Mis Valoraciones",
-            isSelected = selectedItem == DrawerMenuItem.MY_REVIEWS,
-            itemBgColor = itemBgColor,
-            selectedBgColor = selectedItemBgColor,
-            contentColor = contentColor,
-            selectedContentColor = selectedItemContentColor,
-            onClick = { onItemSelected(DrawerMenuItem.MY_REVIEWS) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        DrawerMenuItemRow(
             icon = Icons.Default.Settings,
             label = "Configuración",
             isSelected = selectedItem == DrawerMenuItem.SETTINGS,

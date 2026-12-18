@@ -13,7 +13,7 @@ Desarrollada con **Kotlin Multiplatform** y **Compose Multiplatform**. Codigo co
 | HTTP               | Ktor 3.1.3                              |
 | Serializacion      | kotlinx.serialization 1.7.3             |
 | Persistencia local | multiplatform-settings 1.3.0            |
-| Mapas (Android)    | Google Maps Compose 6.4.0               |
+| Mapas (Android)    | MapLibre Android SDK 13.0.0             |
 | Min Android SDK    | 24                                      |
 
 ## Estructura
@@ -40,11 +40,13 @@ iosApp/               # Wrapper nativo iOS (SwiftUI)
 
 1. Abre el proyecto en Android Studio
 2. Sincroniza Gradle
-3. Configura la clave de Google Maps en `local.properties`:
+3. Define `API_BASE_URL` en `local.properties` (no se versiona). Para el
+   emulador Android contra el backend local:
    ```
-   MAPS_API_KEY=tu_clave_aqui
+   API_BASE_URL=http://10.0.2.2:8080
    ```
-4. Ajusta `API_BASE_URL` en `data/api/ApiClient.kt` con la IP del backend
+   El mapa usa MapLibre con tiles publicos de OpenFreeMap: no necesita clave
+   de API de Google Maps.
 
 ### iOS
 

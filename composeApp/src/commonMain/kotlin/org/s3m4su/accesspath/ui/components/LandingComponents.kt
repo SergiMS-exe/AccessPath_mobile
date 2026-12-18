@@ -161,17 +161,23 @@ fun SearchBar(
                         )
                     }
                 } else {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Menu",
+                    // Menu hamburguesa a la izquierda de la barra de busqueda.
+                    Box(
                         modifier = Modifier
-                            .size(24.dp)
+                            .size(48.dp)
                             .clickable(onClick = onMenuClick),
-                        tint = colors.iconTint
-                    )
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Menu",
+                            modifier = Modifier.size(24.dp),
+                            tint = colors.iconTint
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 OutlinedTextField(
                     value = query,

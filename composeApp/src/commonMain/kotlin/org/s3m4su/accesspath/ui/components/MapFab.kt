@@ -1,7 +1,7 @@
 package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
@@ -24,7 +24,7 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 fun MapFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    contentDescription: String = "Sitios cercanos"
+    contentDescription: String = "Ver lista de sitios cercanos"
 ) {
     val colors = AccessPathTheme.colors
 
@@ -39,7 +39,7 @@ fun MapFab(
         )
     ) {
         Icon(
-            imageVector = Icons.Default.NearMe,
+            imageVector = Icons.AutoMirrored.Filled.List,
             contentDescription = contentDescription
         )
     }

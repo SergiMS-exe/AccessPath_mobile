@@ -67,7 +67,7 @@ Ejecuta en `push` a `main` y en cada PR:
 5. **Compile Android target** — `./gradlew :composeApp:compileKotlinAndroid --no-daemon`.
 6. **Compile iOS targets** — `./gradlew :composeApp:compileKotlinIosArm64 :composeApp:compileKotlinIosSimulatorArm64 --no-daemon || true` (en Linux fallan sin error porque necesitan macOS; documentado en el `|| true`).
 7. **Run tests** — `./gradlew :composeApp:test --no-daemon` (cuando haya tests).
-8. **Verify BuildKonfig can resolve** — escribe `API_BASE_URL=https://example.com` y `MAPS_API_KEY=` en `local.properties` (que es gitignored, así que no contamina el repo), y luego `./gradlew :composeApp:generateBuildKonfig`. Esto verifica que el plugin buildkonfig no rompe la build con un placeholder.
+8. **Verify BuildKonfig can resolve** — escribe `API_BASE_URL=https://example.com` en `local.properties` (que es gitignored, así que no contamina el repo), y luego `./gradlew :composeApp:generateBuildKonfig`. Esto verifica que el plugin buildkonfig no rompe la build con un placeholder.
 
 **Decisión clave**: el CI genera un placeholder de `API_BASE_URL` localmente para que `generateBuildKonfig` corra sin secretos reales. Los secretos reales nunca entran al CI ni a los artefactos.
 
@@ -105,7 +105,6 @@ Si quieres probar localmente sin pushear:
 
 ```bash
 echo "API_BASE_URL=https://example.com" >> local.properties
-echo "MAPS_API_KEY=" >> local.properties
 ./gradlew :composeApp:generateBuildKonfig :composeApp:compileKotlinAndroid --no-daemon
 ```
 
@@ -117,7 +116,6 @@ Si el segundo comando termina sin error, la build es válida y el CI pasará.
 
 1. **Tests reales para la app**: el repo tiene `composeApp/src/commonTest/kotlin/.../ComposeAppCommonTest.kt` pero es un placeholder. No se han escrito tests de `ApiClient`, `AuthRepository`, ni ViewModels. Esto debería ser un siguiente pase.
 2. **ktlint / detekt**: el CI no los ejecuta todavía porque el repo no tiene `.editorconfig` ni `detekt.yml` configurados. Recomendable añadir en un siguiente pase, junto con los tests reales.
-3. **Place API key real**: `local.properties` en CI tiene `MAPS_API_KEY=` vacío. Esto significa que el build pasa pero Google Maps no funcionará en runtime si la APK release se llega a instalar. Cuando el CI se ejecute en un fork sin secrets, el mapa no funcionará. Es el trade-off correcto (no exponer secretos), pero conviene documentarlo.
 4. **Migración a minSdk 26+ (Android 8.0)**: actualmente minSdk 24 (Android 7.0). El plan era subir para mejor TLS 1.3 por defecto, pero no se ha hecho.
 5. **Sentry / Crashlytics**: si se añade, hay que redactar `Authorization` antes de enviar payloads. Documentado en la skill.
 

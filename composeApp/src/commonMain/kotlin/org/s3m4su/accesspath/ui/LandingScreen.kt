@@ -58,6 +58,7 @@ import org.s3m4su.accesspath.location.createLocationService
 import org.s3m4su.accesspath.map.MapBounds
 import org.s3m4su.accesspath.map.MapCameraState
 import org.s3m4su.accesspath.map.MapViewWithMarkers
+import org.s3m4su.accesspath.map.openInGoogleMaps
 import org.s3m4su.accesspath.ui.components.DrawerMenu
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.components.MapControlButtons
@@ -66,7 +67,6 @@ import org.s3m4su.accesspath.ui.components.PlaceBottomSheet
 import org.s3m4su.accesspath.ui.components.SearchBar
 import org.s3m4su.accesspath.ui.components.UserProfile
 import org.s3m4su.accesspath.ui.landing.applyFilter
-import org.s3m4su.accesspath.ui.nearby.NearbyPlacesSheet
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /**
@@ -83,7 +83,8 @@ fun LandingScreen(
     onPlaceDetails: (Place) -> Unit = {},
     onOpenProfile: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onOpenSavedPlaces: () -> Unit = {}
+    onOpenSavedPlaces: () -> Unit = {},
+    onOpenNearbyPlaces: (Location) -> Unit = {}
 ) {
     val viewModel: LandingViewModel = viewModel(key = "landing") { LandingViewModel() }
     val state by viewModel.state.collectAsState()
@@ -129,10 +130,6 @@ fun LandingScreen(
     val displayedSelectedPlace = selectedPlace?.let { sp ->
         state.places.firstOrNull { it.id == sp.id } ?: sp
     }
-
-    // Hoja de sitios cercanos: se abre desde el FAB del mapa y se oculta
-    // mientras hay un sitio seleccionado (la modal de abajo tiene prioridad).
-    var showNearbySheet by remember { mutableStateOf(false) }
 
     val showSearchArea = remember(state.mapBounds, state.loadedBounds) {
         val current = state.mapBounds
@@ -320,13 +317,14 @@ fun LandingScreen(
                 }
             }
 
-            // FAB de sitios cercanos. Se oculta cuando hay un sitio
+            // FAB de sitios cercanos: navega a la pantalla de listado dentro
+            // del stack de navegacion. Se oculta cuando hay un sitio
             // seleccionado para no pisar la modal de abajo.
-            if (selectedPlace == null && !showNearbySheet) {
+            if (selectedPlace == null) {
                 MapFab(
                     onClick = {
                         focusManager.clearFocus()
-                        showNearbySheet = true
+                        onOpenNearbyPlaces(state.mapCenter ?: defaultLocation)
                     },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
@@ -351,21 +349,6 @@ fun LandingScreen(
                     .align(Alignment.CenterEnd)
                     .padding(end = 16.dp, bottom = 100.dp)
             )
-
-            if (showNearbySheet) {
-                state.mapCenter?.let { center ->
-                    NearbyPlacesSheet(
-                        center = center,
-                        radiusKm = 5.0,
-                        onDismiss = { showNearbySheet = false },
-                        onPlaceSelected = { place ->
-                            showNearbySheet = false
-                            onSelectedPlaceChange(place)
-                            viewModel.onPlaceClicked(place)
-                        }
-                    )
-                }
-            }
 
             AnimatedContent(
                 targetState = displayedSelectedPlace,
@@ -395,7 +378,7 @@ fun LandingScreen(
                         onDismiss = { onSelectedPlaceChange(null) },
                         onDetailsClick = { onPlaceDetails(place) },
                         onNavigateClick = {
-                            println("Navigate to ${place.name}")
+                            openInGoogleMaps(place.latitude, place.longitude, place.name, place.address)
                         }
                     )
                 }

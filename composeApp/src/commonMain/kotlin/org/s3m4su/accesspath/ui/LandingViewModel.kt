@@ -2,16 +2,18 @@ package org.s3m4su.accesspath.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.api.PlaceApi
-import org.s3m4su.accesspath.data.api.toDomain
 import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.location.LocationService
@@ -50,6 +52,11 @@ class LandingViewModel : ViewModel() {
     private val _state = MutableStateFlow(LandingUiState())
     val state: StateFlow<LandingUiState> = _state.asStateFlow()
 
+    private var fetchJob: Job? = null
+    private var fetchGeneration: Int = 0
+    private var locationJob: Job? = null
+    private val savedToggleGeneration = mutableMapOf<String, Int>()
+
     // ---------- Mapa: region visible y carga ----------
 
     /**
@@ -83,23 +90,30 @@ class LandingViewModel : ViewModel() {
     }
 
     private fun fetchArea(bounds: MapBounds) {
+        fetchJob?.cancel()
+        fetchGeneration++
+        val gen = fetchGeneration
         _state.update { it.copy(loading = true, error = null) }
-        viewModelScope.launch {
+        fetchJob = viewModelScope.launch {
             PlaceApi.mapPins(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng)
                 .onSuccess { pins ->
+                    if (gen != fetchGeneration) return@onSuccess
                     _state.update {
                         it.copy(
                             loading = false,
                             places = pins,
-                            loadedBounds = bounds
+                            loadedBounds = bounds,
+                            error = null
                         )
                     }
                 }
                 .onFailure { e ->
+                    if (gen != fetchGeneration) return@onFailure
                     _state.update {
                         it.copy(
                             loading = false,
-                            error = e.message ?: "No se pudo cargar la zona."
+                            error = e.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudo cargar la zona."
                         )
                     }
                 }
@@ -115,10 +129,27 @@ class LandingViewModel : ViewModel() {
         requestPermission: (suspend () -> Boolean)?
     ) {
         _state.update { it.copy(locationDisabled = !service.isLocationEnabled()) }
-        viewModelScope.launch {
-            val granted = service.hasLocationPermission() ||
-                (requestPermission?.invoke() ?: false)
-            val loc = if (granted) service.getCurrentLocation() else null
+        locationJob?.cancel()
+        locationJob = viewModelScope.launch {
+            val granted = try {
+                service.hasLocationPermission() ||
+                    (requestPermission?.let { withTimeoutOrNull(15_000) { it() } } ?: false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                false
+            }
+            val loc = if (granted) {
+                try {
+                    withTimeoutOrNull(10_000) { service.getCurrentLocation() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
             _state.update {
                 it.copy(
                     currentLocation = loc,
@@ -228,25 +259,32 @@ class LandingViewModel : ViewModel() {
 
     /**
      * Guarda o quita un sitio de los favoritos. Es optimista: el corazon
-     * cambia al instante y, si la API falla, se revierte.
+     * cambia al instante y, si la API falla, se revierte solo si esta sigue
+     * siendo la ultima accion del usuario sobre ese sitio.
      */
     fun toggleSavedPlace(place: Place) {
         val id = place.id
-        val idLong = id.toLongOrNull()
-        if (idLong == null) return
-
+        val idLong = id.toLongOrNull() ?: return
         val wasSaved = _state.value.savedPlaceIds.contains(id)
-        _state.update {
-            it.copy(
-                savedPlaceIds = if (wasSaved) it.savedPlaceIds - id else it.savedPlaceIds + id
+        val gen = (savedToggleGeneration[id] ?: 0) + 1
+        savedToggleGeneration[id] = gen
+
+        _state.update { current ->
+            current.copy(
+                savedPlaceIds = if (wasSaved) current.savedPlaceIds - id else current.savedPlaceIds + id
             )
         }
         viewModelScope.launch {
             val result = if (wasSaved) PlaceApi.unsavePlace(idLong) else PlaceApi.savePlace(idLong)
             result.onFailure {
-                _state.update {
-                    it.copy(
-                        savedPlaceIds = if (wasSaved) it.savedPlaceIds + id else it.savedPlaceIds - id
+                if (savedToggleGeneration[id] != gen) return@onFailure
+                _state.update { current ->
+                    current.copy(
+                        savedPlaceIds = if (wasSaved) {
+                            current.savedPlaceIds + id
+                        } else {
+                            current.savedPlaceIds - id
+                        }
                     )
                 }
             }
@@ -260,6 +298,12 @@ class LandingViewModel : ViewModel() {
 
     fun onAuthStateChanged(authState: AuthState) {
         val username = (authState as? AuthState.Authenticated)?.user?.username ?: ""
-        _state.update { it.copy(username = username) }
+        _state.update {
+            it.copy(
+                username = username,
+                // Al cerrar sesion no dejamos ids de favoritos del usuario anterior.
+                savedPlaceIds = if (authState is AuthState.Authenticated) it.savedPlaceIds else emptySet()
+            )
+        }
     }
 }

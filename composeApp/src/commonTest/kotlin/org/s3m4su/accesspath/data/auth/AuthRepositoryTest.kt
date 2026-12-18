@@ -81,11 +81,9 @@ class AuthRepositoryTest {
 
         AuthRepository.logout()
         assertEquals(AuthState.Unauthenticated, AuthRepository.state.value)
-        // El refresh token se conserva a proposito para poder renovar la sesion
-        // sin pedir credenciales; ver `refreshToken is read from settings even
-        // after logout`.
+        // Logout elimina todas las credenciales, incluido el refresh token.
         assertTrue(!settings.hasKey("auth_token"))
-        assertTrue(settings.hasKey("auth_refresh_token"))
+        assertTrue(!settings.hasKey("auth_refresh_token"))
         assertTrue(!settings.hasKey("auth_user"))
     }
 
@@ -116,11 +114,11 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `refreshToken is read from settings even after logout`() = runTest {
+    fun `logout clears refreshToken from settings`() = runTest {
         val s = FakeSettings().apply { putString("auth_refresh_token", "sticky") }
         AuthRepository.settingsOverride = s
         AuthRepository.reset()
         AuthRepository.logout()
-        assertEquals("sticky", AuthRepository.refreshToken)
+        assertNull(AuthRepository.refreshToken)
     }
 }

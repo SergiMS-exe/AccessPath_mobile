@@ -8,7 +8,7 @@ import org.s3m4su.accesspath.data.accessibility.DimensionCatalog
 object FormApi {
     suspend fun dimensions(
         client: HttpClient = httpClient
-    ): Result<List<DimensionCatalog>> = runCatching {
+    ): Result<List<DimensionCatalog>> = apiCatching {
         client.get("$API_BASE_URL/api/v1/dimensions")
             .body<ApiResponse<List<DimensionDto>>>().data.orEmpty()
             .map { it.toDomain() }

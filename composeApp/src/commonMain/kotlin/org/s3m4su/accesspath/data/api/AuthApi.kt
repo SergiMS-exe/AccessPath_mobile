@@ -13,7 +13,7 @@ object AuthApi {
         email: String,
         password: String,
         client: HttpClient = httpClient
-    ): Result<LoginResponse> = runCatching {
+    ): Result<LoginResponse> = apiCatching {
         client.post("$API_BASE_URL/api/v1/auth/login") {
             setBody(LoginRequest(email, password))
         }.body()
@@ -24,7 +24,7 @@ object AuthApi {
         email: String,
         password: String,
         client: HttpClient = httpClient
-    ): Result<LoginResponse> = runCatching {
+    ): Result<LoginResponse> = apiCatching {
         client.post("$API_BASE_URL/api/v1/auth/register") {
             setBody(RegisterRequest(username, email, password))
         }.body()

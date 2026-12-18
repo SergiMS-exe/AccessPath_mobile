@@ -18,7 +18,7 @@ Instrucciones para Claude Code al trabajar en este repositorio.
 - **Ktor 3.1.3** — cliente HTTP KMP
 - **kotlinx.serialization 1.7.3**
 - **multiplatform-settings 1.3.0** (SharedPreferences / NSUserDefaults)
-- **Google Maps Compose 6.4.0** (Android only)
+- **MapLibre Android SDK 13.0.0** (Android only)
 
 ## Arquitectura
 

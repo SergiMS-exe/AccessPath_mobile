@@ -73,24 +73,41 @@ class AuthViewModel : ViewModel() {
     fun onRegPasswordConfirmChange(value: String) =
         _state.update { it.copy(regPasswordConfirm = value, errorMessage = null) }
 
+    // ---------- Validacion local ----------
+
+    private fun validate(current: AuthUiState): String? {
+        val email = if (current.tab == AuthTab.LOGIN) current.loginEmail.trim() else current.regEmail.trim()
+        val password = if (current.tab == AuthTab.LOGIN) current.loginPassword else current.regPassword
+        if (email.isEmpty()) return "Introduce tu email"
+        if (!email.contains("@") || email.startsWith("@") || email.endsWith("@")) {
+            return "Introduce un email valido"
+        }
+        if (password.isEmpty()) return "Introduce tu contrasena"
+        if (current.tab == AuthTab.REGISTER) {
+            if (password.length < 6) return "La contrasena debe tener al menos 6 caracteres"
+            if (password != current.regPasswordConfirm) return "Las contrasenas no coinciden"
+        }
+        return null
+    }
+
     // ---------- Submit ----------
 
     fun submit() {
         val current = _state.value
+        // Evita dobles envios mientras hay una peticion en curso.
+        if (current.isLoading) return
+
+        val validationError = validate(current)
+        if (validationError != null) {
+            _state.update { it.copy(isLoading = false, errorMessage = validationError) }
+            return
+        }
+
         _state.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             val result = if (current.tab == AuthTab.LOGIN) {
                 AuthRepository.login(current.loginEmail.trim(), current.loginPassword)
             } else {
-                if (current.regPassword != current.regPasswordConfirm) {
-                    _state.update {
-                        it.copy(
-                            isLoading = false,
-                            errorMessage = "Las contrasenas no coinciden"
-                        )
-                    }
-                    return@launch
-                }
                 AuthRepository.register(
                     current.regUsername.trim(),
                     current.regEmail.trim(),
@@ -106,7 +123,8 @@ class AuthViewModel : ViewModel() {
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = err.message ?: "Error desconocido"
+                            errorMessage = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "Error desconocido"
                         )
                     }
                 }

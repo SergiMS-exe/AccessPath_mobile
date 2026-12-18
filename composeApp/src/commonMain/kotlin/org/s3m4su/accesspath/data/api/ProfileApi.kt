@@ -15,7 +15,7 @@ object ProfileApi {
 
     suspend fun get(client: HttpClient = httpClient): Result<UserProfile> {
         getOverride?.let { return it() }
-        return runCatching {
+        return apiCatching {
             client.get("$API_BASE_URL/api/v1/me/profile")
                 .body<ApiResponse<ProfileDto>>().data?.toDomain() ?: UserProfile()
         }
@@ -26,7 +26,7 @@ object ProfileApi {
         client: HttpClient = httpClient
     ): Result<UserProfile> {
         setOverride?.let { return it(request) }
-        return runCatching {
+        return apiCatching {
             client.put("$API_BASE_URL/api/v1/me/profile") {
                 setBody(request)
             }.body<ApiResponse<ProfileDto>>().data?.toDomain() ?: UserProfile()
@@ -35,7 +35,7 @@ object ProfileApi {
 
     suspend fun delete(client: HttpClient = httpClient): Result<Unit> {
         deleteOverride?.let { return it() }
-        return runCatching {
+        return apiCatching {
             client.delete("$API_BASE_URL/api/v1/me/profile")
             Unit
         }

@@ -18,6 +18,7 @@ object TestResets {
         PlaceApi.createCommunityOverride = null
         PlaceApi.savedPlacesOverride = null
         PlaceApi.nearbyOverride = null
+        PlaceApi.nearbyPageOverride = null
         ContributionApi.nextQuestionOverride = null
         ContributionApi.saveOverride = null
         ContributionApi.deleteOverride = null

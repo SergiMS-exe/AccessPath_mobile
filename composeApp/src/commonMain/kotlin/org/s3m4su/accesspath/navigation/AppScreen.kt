@@ -1,0 +1,34 @@
+package org.s3m4su.accesspath.navigation
+
+import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.location.Location
+import org.s3m4su.accesspath.ui.place.ContributeEntry
+
+/** Pantallas registradas en el stack de navegacion. */
+sealed interface AppScreen {
+    data object Auth : AppScreen
+    data object Landing : AppScreen
+    data class Detail(val place: Place) : AppScreen
+    data class Contribute(
+        val place: Place,
+        val entry: ContributeEntry = ContributeEntry.Rating
+    ) : AppScreen
+    data object Profile : AppScreen
+    data object Settings : AppScreen
+    data object SavedPlaces : AppScreen
+    data class NearbyPlaces(val center: Location) : AppScreen
+}
+
+/** Pantallas que entran deslizando de abajo arriba (modal sobre la anterior). */
+val AppScreen.isModal: Boolean
+    get() = when (this) {
+        is AppScreen.Detail,
+        is AppScreen.Contribute,
+        is AppScreen.Profile,
+        is AppScreen.Settings,
+        is AppScreen.SavedPlaces -> true
+
+        is AppScreen.Auth,
+        is AppScreen.Landing,
+        is AppScreen.NearbyPlaces -> false
+    }

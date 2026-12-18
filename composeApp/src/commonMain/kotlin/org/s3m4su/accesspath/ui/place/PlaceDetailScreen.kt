@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material3.Button
@@ -74,6 +75,8 @@ import org.s3m4su.accesspath.data.accessibility.DimensionScore
 import org.s3m4su.accesspath.data.accessibility.PlaceSubmission
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
+import org.s3m4su.accesspath.map.MapViewWithMarkers
+import org.s3m4su.accesspath.map.openInGoogleMaps
 import org.s3m4su.accesspath.ui.components.PhotoGallery
 import org.s3m4su.accesspath.ui.components.PhotoLightbox
 import org.s3m4su.accesspath.ui.components.PhotoPlaceholder
@@ -91,7 +94,7 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 fun PlaceDetailScreen(
     place: Place,
     onBack: () -> Unit,
-    onContribute: (Place) -> Unit = {},
+    onContribute: (Place, ContributeEntry) -> Unit = { _, _ -> },
     onPlaceUpdated: ((Place) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -184,17 +187,19 @@ fun PlaceDetailScreen(
             ) {
                 PhotoGallery(
                     photos = galleryPhotos,
-                    onPhotoClick = { index -> lightboxIndex = index }
+                    onPhotoClick = { index -> lightboxIndex = index },
+                    onAddPhoto = { onContribute(place, ContributeEntry.Photo) }
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // 1) Direccion en su propia tarjeta. Tocarla copia al portapapeles
-                //    y muestra un Snackbar confirmando (feedback visible: sin el
-                //    snack el usuario no sabe que ha pasado nada).
-                AddressCard(
+                // 1) Tarjeta unica de ubicacion: minimapa con el sitio centrado
+                //    y la direccion debajo. Tocar la direccion la copia al
+                //    portapapeles y muestra un Snackbar confirmando.
+                LocationCard(
+                    place = place,
                     address = detail?.address ?: place.address,
-                    onClick = {
+                    onAddressClick = {
                         clipboard.setText(AnnotatedString(detail?.address ?: place.address))
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar("Direccion copiada")
@@ -240,7 +245,7 @@ fun PlaceDetailScreen(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
-                        onClick = { onContribute(place) },
+                        onClick = { onContribute(place, ContributeEntry.Rating) },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
@@ -281,7 +286,7 @@ fun PlaceDetailScreen(
                     }
                 } else {
                     Button(
-                        onClick = { onContribute(place) },
+                        onClick = { onContribute(place, ContributeEntry.Rating) },
                         enabled = !state.loading,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                         shape = RoundedCornerShape(16.dp),
@@ -319,8 +324,16 @@ fun PlaceDetailScreen(
                         CircularProgressIndicator(color = colors.primary)
                     }
                 } else if (submissions.isEmpty()) {
-                    EmptySubmissions()
+                    EmptySubmissions(
+                        onClick = { onContribute(place, ContributeEntry.Comment) }
+                    )
                 } else {
+                    // Antes de los comentarios, pista clara de que se puede
+                    // aportar un comentario propio (opcional).
+                    AddCommentPromptCard(
+                        onClick = { onContribute(place, ContributeEntry.Comment) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         submissions.forEach { submission ->
                             SubmissionCard(
@@ -369,46 +382,106 @@ fun PlaceDetailScreen(
             onDismiss = { showMySubmissionDialog = false },
             onContinueRating = {
                 showMySubmissionDialog = false
-                onContribute(place)
+                onContribute(place, ContributeEntry.Rating)
             }
         )
     }
 }
 
 /**
- * Tarjeta con la direccion del lugar. Tocarla copia al portapapeles (el
- * SnackbarHost del padre muestra la confirmacion). El icono Copy aparece solo
- * al final para reforzar la pista visual sin contaminar la lectura normal.
+ * Tarjeta unica de ubicacion: minimapa con el sitio centrado y su marcador de
+ * semaforo, y debajo la direccion copiable (el SnackbarHost del padre muestra
+ * la confirmacion). El icono Copy aparece al final para reforzar la pista
+ * visual sin contaminar la lectura normal.
  */
 @Composable
-private fun AddressCard(address: String, onClick: () -> Unit) {
+private fun LocationCard(
+    place: Place,
+    address: String,
+    onAddressClick: () -> Unit
+) {
     val colors = AccessPathTheme.colors
+
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceVariant,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
+        color = colors.surface,
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = address,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                imageVector = Icons.Filled.ContentCopy,
-                contentDescription = "Copiar direccion",
-                tint = colors.iconTint,
-                modifier = Modifier.size(18.dp)
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(180.dp)
+                    .background(colors.surfaceVariant)
+            ) {
+                MapViewWithMarkers(
+                    modifier = Modifier.fillMaxSize(),
+                    latitude = place.latitude,
+                    longitude = place.longitude,
+                    zoom = 16f,
+                    places = listOf(place),
+                    onPlaceClick = {},
+                    onCameraIdle = null,
+                    onMapClick = null
+                )
+
+                // Capa clicable sobre el minimapa: abre Google Maps en este sitio.
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable(onClickLabel = "Abrir en Google Maps") {
+                            openInGoogleMaps(place.latitude, place.longitude, place.name, address)
+                        },
+                    contentAlignment = Alignment.BottomEnd
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Map,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Abrir en Google Maps",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onAddressClick() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = address,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "Copiar direccion",
+                    tint = colors.iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
@@ -937,11 +1010,63 @@ private fun SectionTitle(text: String) {
     )
 }
 
+/**
+ * Pista tocable que aparece antes de los comentarios existentes para indicar
+ * que cualquiera puede aportar tambien su propio comentario (opcional).
+ */
 @Composable
-private fun EmptySubmissions() {
+private fun AddCommentPromptCard(onClick: () -> Unit) {
+    val colors = AccessPathTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surface)
+            .clickable(onClickLabel = "Añadir un comentario") { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.primary.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = null,
+                tint = colors.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "Añade tu comentario",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.textPrimary
+            )
+            Text(
+                text = "¿Has estado aquí? Cuenta tu experiencia. Es opcional.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptySubmissions(onClick: () -> Unit = {}) {
     val colors = AccessPathTheme.colors
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = "Añadir un comentario") { onClick() },
         shape = RoundedCornerShape(16.dp),
         color = colors.surfaceVariant
     ) {
@@ -961,6 +1086,24 @@ private fun EmptySubmissions() {
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.textTertiary
             )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Toca para añadir un comentario",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primary
+                )
+            }
         }
     }
 }

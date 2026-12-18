@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.NearbyPlace
+import org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE
 import org.s3m4su.accesspath.data.api.PlaceApi
 
 /**
@@ -21,6 +22,8 @@ import org.s3m4su.accesspath.data.api.PlaceApi
 data class NearbyPlacesUiState(
     val loading: Boolean = false,
     val places: List<NearbyPlace> = emptyList(),
+    val loadingMore: Boolean = false,
+    val endReached: Boolean = false,
     val error: String? = null
 )
 
@@ -33,7 +36,8 @@ private data class NearbyRequest(
 
 /**
  * Carga GET /places/nearby: sitios cercanos ya valorados, ordenados por
- * distancia al punto indicado.
+ * distancia al punto indicado. La lista esta paginada (limit/offset) y la UI
+ * pide la siguiente pagina al acercarse al final del scroll.
  */
 class NearbyPlacesViewModel : ViewModel() {
 
@@ -42,40 +46,118 @@ class NearbyPlacesViewModel : ViewModel() {
 
     private var lastRequest: NearbyRequest? = null
     private var loadJob: Job? = null
+    private var nextOffset: Int = 0
+    // Generacion para descartar respuestas de una carga anterior (cambio de
+    // centro/radio) que lleguen tarde.
+    private var generation: Int = 0
 
     /**
-     * Pide los sitios cercanos a ([latitude], [longitude]) dentro de un radio
-     * de [radiusKm] kilometros. Si el centro cambia mientras se espera la
-     * respuesta, la peticion anterior se cancela para que no pise el resultado
-     * nuevo.
+     * Pide la primera pagina de sitios cercanos a ([latitude], [longitude])
+     * dentro de un radio de [radiusKm] kilometros. Si el centro cambia, se
+     * cancela la peticion anterior y se reinicia la paginacion.
      */
     fun load(latitude: Double, longitude: Double, radiusKm: Double = 5.0) {
         val request = NearbyRequest(latitude, longitude, radiusKm)
         lastRequest = request
+        generation++
+        val gen = generation
         loadJob?.cancel()
-        _state.update { it.copy(loading = true, error = null) }
-        loadJob = viewModelScope.launch {
-            PlaceApi.nearby(request.latitude, request.longitude, request.radiusKm)
-                .onSuccess { places ->
-                    _state.update {
-                        it.copy(loading = false, places = places, error = null)
-                    }
-                }
-                .onFailure { e ->
-                    _state.update {
-                        it.copy(
+        nextOffset = 0
+        _state.update {
+            it.copy(
+                loading = true,
+                loadingMore = false,
+                places = emptyList(),
+                endReached = false,
+                error = null
+            )
+        }
+        loadJob = viewModelScope.launch { fetchPage(gen, request, offset = 0, initial = true) }
+    }
+
+    /**
+     * Carga la siguiente pagina y la anade a la lista actual. Es idempotente
+     * frente a llamadas repetidas mientras ya hay una pagina en curso o se ha
+     * alcanzado el final.
+     */
+    fun loadMore() {
+        val request = lastRequest ?: return
+        val current = _state.value
+        if (current.loading || current.loadingMore || current.endReached || current.error != null) {
+            return
+        }
+        val gen = generation
+        val offset = nextOffset
+        _state.update { it.copy(loadingMore = true, error = null) }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { fetchPage(gen, request, offset, initial = false) }
+    }
+
+    private suspend fun fetchPage(
+        gen: Int,
+        request: NearbyRequest,
+        offset: Int,
+        initial: Boolean
+    ) {
+        val result = PlaceApi.nearby(
+            latitude = request.latitude,
+            longitude = request.longitude,
+            radiusKm = request.radiusKm,
+            limit = NEARBY_PAGE_SIZE,
+            offset = offset
+        )
+        if (gen != generation) return
+
+        result
+            .onSuccess { page ->
+                nextOffset += page.size
+                _state.update { current ->
+                    if (initial) {
+                        current.copy(
                             loading = false,
-                            error = e.message?.takeIf { msg -> msg.isNotBlank() }
-                                ?: "No se pudieron cargar los sitios cercanos. Comprueba tu conexion."
+                            loadingMore = false,
+                            places = page,
+                            endReached = page.size < NEARBY_PAGE_SIZE,
+                            error = null
+                        )
+                    } else {
+                        // Evita ids duplicados (LazyColumn usa el id como key)
+                        // si el orden cambia entre paginas.
+                        val seen = current.places.map { it.place.id }.toSet()
+                        val merged = current.places + page.filterNot { it.place.id in seen }
+                        current.copy(
+                            loading = false,
+                            loadingMore = false,
+                            places = merged,
+                            endReached = page.size < NEARBY_PAGE_SIZE,
+                            error = null
                         )
                     }
                 }
-        }
+            }
+            .onFailure { e ->
+                _state.update { current ->
+                    current.copy(
+                        loading = false,
+                        loadingMore = false,
+                        error = e.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "No se pudieron cargar los sitios cercanos. Comprueba tu conexion."
+                    )
+                }
+            }
     }
 
-    /** Repite la ultima peticion (boton "Reintentar"). */
+    /**
+     * Reintenta la ultima operacion fallida: la carga inicial si aun no hay
+     * sitios, o la siguiente pagina si el fallo fue al paginar.
+     */
     fun retry() {
         val request = lastRequest ?: return
-        load(request.latitude, request.longitude, request.radiusKm)
+        if (_state.value.places.isEmpty()) {
+            load(request.latitude, request.longitude, request.radiusKm)
+        } else {
+            _state.update { it.copy(error = null) }
+            loadMore()
+        }
     }
 }

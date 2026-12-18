@@ -11,6 +11,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 // El Context no se inyecta por constructor para que los tests en commonTest
@@ -57,24 +58,30 @@ actual open class LocationService {
             return null
         }
 
-        return suspendCancellableCoroutine { continuation ->
-            val cancellationTokenSource = CancellationTokenSource()
+        // Timeout para no dejar la UI esperando indefinidamente si el GPS no
+        // responde; al cancelar se cancela tambien la peticion a Play Services.
+        return withTimeoutOrNull(10_000) {
+            suspendCancellableCoroutine { continuation ->
+                val cancellationTokenSource = CancellationTokenSource()
 
-            fusedLocationClient.getCurrentLocation(
-                Priority.PRIORITY_HIGH_ACCURACY,
-                cancellationTokenSource.token
-            ).addOnSuccessListener { location ->
-                if (location != null) {
-                    continuation.resume(Location(location.latitude, location.longitude))
-                } else {
-                    continuation.resume(null)
+                fun finish(location: Location?) {
+                    if (continuation.isActive) {
+                        continuation.resume(location)
+                    }
                 }
-            }.addOnFailureListener {
-                continuation.resume(null)
-            }
 
-            continuation.invokeOnCancellation {
-                cancellationTokenSource.cancel()
+                fusedLocationClient.getCurrentLocation(
+                    Priority.PRIORITY_HIGH_ACCURACY,
+                    cancellationTokenSource.token
+                ).addOnSuccessListener { location ->
+                    finish(location?.let { Location(it.latitude, it.longitude) })
+                }.addOnFailureListener {
+                    finish(null)
+                }
+
+                continuation.invokeOnCancellation {
+                    cancellationTokenSource.cancel()
+                }
             }
         }
     }

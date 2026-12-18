@@ -19,6 +19,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import org.s3m4su.accesspath.BuildKonfig
@@ -105,6 +106,26 @@ val httpClient = HttpClient {
 // Constantes expuestas para que los APIs (p.ej. PlaceApi) puedan leer la cabecera
 // de respuesta y loguearla junto al error.
 const val REQUEST_ID_HEADER = "X-Request-Id"
+
+/**
+ * Ejecuta una llamada suspendible y la envuelve en [Result] sin tragarse la
+ * cancelacion de corrutinas: [CancellationException] debe propagarse para que
+ * el structured concurrency de Compose/ViewModel funcione (p.ej. al salir de
+ * una pantalla o cancelar una peticion anterior).
+ */
+internal suspend fun <T> apiCatching(block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+/** Extrae `data` de un envelope o lanza un error controlado con el mensaje del backend. */
+@PublishedApi
+internal fun <T> ApiResponse<T>.requireData(fallbackMessage: String): T =
+    data ?: throw IllegalStateException(error?.takeIf { it.isNotBlank() } ?: fallbackMessage)
 
 /** Forma minima del envelope para extraer el campo `error` en respuestas 4xx/5xx. */
 @Serializable
