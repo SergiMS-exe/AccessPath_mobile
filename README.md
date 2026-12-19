@@ -69,3 +69,14 @@ No se necesita compilar el backend para trabajar en la UI: hay datos mock en `da
 Para pruebas end-to-end con el backend real ver [AccessPath_backend](../AccessPath_backend/README.md).
 
 Ver `.claude/CLAUDE.md` para convenciones de trabajo y arquitectura detallada.
+
+## Documentación
+
+- [`../docs/REGLAS_UI.md`](../docs/REGLAS_UI.md) — reglas de UI compartidas
+  entre web y móvil: tokens de color, contraste WCAG AA, componentes,
+  animaciones, accesibilidad y modo demo.
+- [`docs/ACCESSIBILITY_AUDIT.md`](docs/ACCESSIBILITY_AUDIT.md) — auditoría de
+  accesibilidad y plan de remediación.
+- [`../docs/AUDITORIA_ACCESIBILIDAD.md`](../docs/AUDITORIA_ACCESIBILIDAD.md) —
+  revisión WCAG web + móvil del 2026-12-18.
+- [`docs/TEST_PLAN.md`](docs/TEST_PLAN.md) — plan de pruebas y cobertura.

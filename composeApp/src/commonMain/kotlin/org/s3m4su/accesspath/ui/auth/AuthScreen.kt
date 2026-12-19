@@ -13,10 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,7 +40,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,6 +53,11 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -89,16 +95,24 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                 .padding(horizontal = 24.dp, vertical = 48.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                imageVector = Icons.Filled.Accessibility,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(56.dp)
-            )
-            Spacer(Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = colors.primary.copy(alpha = 0.10f)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Accessibility,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier
+                        .padding(14.dp)
+                        .size(40.dp)
+                )
+            }
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = "AccessPath",
                 style = MaterialTheme.typography.headlineMedium,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                 color = colors.textPrimary
             )
             Text(
@@ -119,15 +133,31 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = if (selected) colors.primary else colors.surfaceVariant,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .selectable(
+                                    selected = selected,
+                                    onClick = { viewModel.switchTab(t) },
+                                    role = Role.Tab
+                                )
+                                .semantics {
+                                    stateDescription = if (selected) "Seleccionado" else "No seleccionado"
+                                }
                         ) {
-                            TextButton(
-                                onClick = { viewModel.switchTab(t) },
-                                modifier = Modifier.fillMaxWidth()
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = if (t == AuthTab.LOGIN) "Iniciar sesion" else "Registrarse",
-                                    color = if (selected) colors.surface else colors.textSecondary,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        colors.textSecondary
+                                    },
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -138,10 +168,10 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
             Spacer(Modifier.height(24.dp))
 
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(28.dp),
                 color = colors.surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
+                tonalElevation = 2.dp,
+                shadowElevation = 4.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 AnimatedContent(
@@ -182,7 +212,9 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = colors.error.copy(alpha = 0.1f),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Assertive }
                 ) {
                     Text(
                         text = msg,
@@ -199,14 +231,17 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                 onClick = viewModel::submit,
                 enabled = !state.isLoading,
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colors.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
             ) {
                 if (state.isLoading) {
                     CircularProgressIndicator(
-                        color = colors.surface,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(20.dp)
                     )

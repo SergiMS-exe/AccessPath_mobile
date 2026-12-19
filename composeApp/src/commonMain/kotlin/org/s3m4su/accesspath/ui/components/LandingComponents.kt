@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -162,15 +163,10 @@ fun SearchBar(
                     }
                 } else {
                     // Menu hamburguesa a la izquierda de la barra de busqueda.
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable(onClick = onMenuClick),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    IconButton(onClick = onMenuClick) {
                         Icon(
                             imageVector = Icons.Default.Menu,
-                            contentDescription = "Menu",
+                            contentDescription = "Abrir menu",
                             modifier = Modifier.size(24.dp),
                             tint = colors.iconTint
                         )
@@ -223,7 +219,16 @@ fun SearchBar(
                 }
 
                 if (!catalogMode) {
-                    IconButton(onClick = { showFilters = !showFilters }) {
+                    IconButton(
+                        onClick = { showFilters = !showFilters },
+                        modifier = Modifier.semantics {
+                            stateDescription = if (filter.activeCount > 0) {
+                                "${filter.activeCount} filtros activos"
+                            } else {
+                                "Sin filtros activos"
+                            }
+                        }
+                    ) {
                         Icon(
                             imageVector = Icons.Default.FilterAlt,
                             contentDescription = "Filtros",
@@ -499,7 +504,7 @@ fun SearchBar(
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = colors.primary,
-                                        selectedLabelColor = Color.White
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
                                     )
                                 )
                             }
@@ -607,7 +612,7 @@ fun SearchBar(
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = state.getColor(),
-                                        selectedLabelColor = Color.White
+                                        selectedLabelColor = state.getOnColor()
                                     )
                                 )
                             }
@@ -639,7 +644,7 @@ fun PlaceBottomSheet(
     Surface(
         modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
                 .offset { IntOffset(0, offsetY.value.roundToInt()) }
                 .draggable(
                     orientation = Orientation.Vertical,
@@ -669,107 +674,130 @@ fun PlaceBottomSheet(
                 ),
             shape = RoundedCornerShape(24.dp),
             color = colors.surface,
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp
+            tonalElevation = 4.dp,
+            shadowElevation = 12.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(20.dp)
+                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(colors.divider)
-                        .align(Alignment.CenterHorizontally)
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = place.name,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.textPrimary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        CategoryChip(category = place.category.getDisplayName())
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Box(
+                        modifier = Modifier
+                            .width(40.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(colors.textTertiary.copy(alpha = 0.55f))
+                            .align(Alignment.Center)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .size(48.dp)
                     ) {
-                        // Guardar en favoritos. Solo si el sitio viene del
-                        // catalogo importado (id numerico) tiene sentido.
-                        if (onToggleSaved != null && place.id.toLongOrNull() != null) {
-                            IconButton(
-                                onClick = onToggleSaved,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isSaved) {
-                                        Icons.Filled.Favorite
-                                    } else {
-                                        Icons.Outlined.FavoriteBorder
-                                    },
-                                    contentDescription = if (isSaved) {
-                                        "Quitar de sitios guardados"
-                                    } else {
-                                        "Guardar sitio"
-                                    },
-                                    tint = if (isSaved) colors.primary else colors.textSecondary,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.surfaceVariant),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = place.category.getIcon(),
-                                contentDescription = place.category.getDisplayName(),
-                                tint = colors.textSecondary,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Cerrar ficha",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Text(
-                    text = place.address,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Estado global del semaforo (sin nota media ni estrellas: la
-                // accesibilidad nunca se colapsa a un numero).
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    AccessibilityStateChip(state = place.overallState)
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(colors.primary.copy(alpha = 0.10f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = place.category.getIcon(),
+                            contentDescription = null,
+                            tint = colors.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = place.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        CategoryChip(category = place.category.getDisplayName())
+                    }
+
+                    // Guardar en favoritos. Solo si el sitio viene del
+                    // catalogo importado (id numerico) tiene sentido.
+                    if (onToggleSaved != null && place.id.toLongOrNull() != null) {
+                        IconButton(
+                            onClick = onToggleSaved,
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isSaved) {
+                                    Icons.Filled.Favorite
+                                } else {
+                                    Icons.Outlined.FavoriteBorder
+                                },
+                                contentDescription = if (isSaved) {
+                                    "Quitar de sitios guardados"
+                                } else {
+                                    "Guardar sitio"
+                                },
+                                tint = if (isSaved) colors.primary else colors.textSecondary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                if (place.address.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = colors.textTertiary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = place.address,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Estado global del semaforo (sin nota media ni estrellas: la
+                // accesibilidad nunca se colapsa a un numero).
+                AccessibilityStateChip(state = place.overallState)
+
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -777,50 +805,51 @@ fun PlaceBottomSheet(
                 ) {
                     OutlinedButton(
                         onClick = onDetailsClick,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = colors.primary
                         )
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Detalles",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Text(
+                            text = "Detalles",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
 
                     Button(
                         onClick = onNavigateClick,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primary
+                            containerColor = colors.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Ir ahora",
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Icon(
-                                imageVector = Icons.Default.LocationOn,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        Text(
+                            text = "Ir ahora",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -936,7 +965,7 @@ fun MapControlButtons(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Zoom in",
+                        contentDescription = "Acercar mapa",
                         tint = colors.iconTint
                     )
                 }
@@ -955,7 +984,7 @@ fun MapControlButtons(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Remove,
-                        contentDescription = "Zoom out",
+                        contentDescription = "Alejar mapa",
                         tint = colors.iconTint
                     )
                 }
@@ -1053,6 +1082,15 @@ fun AccessibilityState.getBgColor() = when (this) {
     AccessibilityState.RED -> AccessPathTheme.colors.accessDifficultBg
     AccessibilityState.NO_DATA -> AccessPathTheme.colors.accessNoDataBg
 }
+
+/**
+ * Color de texto/icono sobre [getColor] cuando se usa como fondo solido (por
+ * ejemplo un chip seleccionado): blanco en claro (fondos oscuros) y negro en
+ * oscuro (fondos claros). Asi todos los pares cumplen WCAG AA.
+ */
+@Composable
+fun AccessibilityState.getOnColor(): Color =
+    if (AccessPathTheme.isDark) Color.Black else Color.White
 
 fun PlaceCategory.getIcon(): ImageVector = when (this) {
     PlaceCategory.RESTAURANT -> Icons.Default.Restaurant

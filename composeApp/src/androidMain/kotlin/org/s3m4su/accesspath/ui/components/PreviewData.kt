@@ -50,12 +50,12 @@ private fun previewDimension(
 
 internal val previewPlaceCafe = Place(
     id = "1",
-    name = "Café Central",
-    address = "Av. Principal 123, Madrid",
-    latitude = 40.4168,
-    longitude = -3.7038,
+    name = "Café La Cúpula",
+    address = "Calle del General Elorza, 56, Oviedo",
+    latitude = 43.3669138,
+    longitude = -5.8465834,
     category = PlaceCategory.CAFE,
-    description = "Café acogedor en el centro con rampa de acceso y baño adaptado.",
+    description = "Cafetería de barrio con terraza y entrada sin desnivel.",
     overallState = AccessibilityState.YELLOW,
     dimensions = listOf(
         previewDimension(1, "acceso", "Llegada y acceso", AccessibilityState.GREEN),
@@ -65,12 +65,12 @@ internal val previewPlaceCafe = Place(
 
 internal val previewPlaceMuseum = Place(
     id = "3",
-    name = "Museo del Prado",
-    address = "Paseo del Prado s/n, Madrid",
-    latitude = 40.4138,
-    longitude = -3.6921,
+    name = "Museo de Bellas Artes de Asturias",
+    address = "Calle Santa Ana, 1, Oviedo",
+    latitude = 43.36208234,
+    longitude = -5.8442064,
     category = PlaceCategory.MUSEUM,
-    description = "Uno de los museos mas importantes del mundo, completamente accesible.",
+    description = "Museo de arte en el casco histórico con acceso a cota cero y ascensor a todas las plantas.",
     overallState = AccessibilityState.GREEN,
     dimensions = listOf(
         previewDimension(1, "acceso", "Llegada y acceso", AccessibilityState.GREEN),
@@ -81,12 +81,12 @@ internal val previewPlaceMuseum = Place(
 
 internal val previewPlaceLibrary = Place(
     id = "5",
-    name = "Biblioteca Nacional",
-    address = "Paseo de Recoletos 20, Madrid",
-    latitude = 40.4230,
-    longitude = -3.6920,
+    name = "Biblioteca de Asturias Ramón Pérez de Ayala",
+    address = "Plaza Daoíz y Velarde, 11, Oviedo",
+    latitude = 43.35947498,
+    longitude = -5.84664496,
     category = PlaceCategory.LIBRARY,
-    description = "Biblioteca historica con todos los servicios de accesibilidad disponibles.",
+    description = "Sala de lectura accesible con puestos de altura regulable y lectores de pantalla.",
     overallState = AccessibilityState.GREEN,
     dimensions = listOf(
         previewDimension(1, "acceso", "Llegada y acceso", AccessibilityState.GREEN),
@@ -96,11 +96,11 @@ internal val previewPlaceLibrary = Place(
 
 internal val previewPlaceDifficult = Place(
     id = "6",
-    name = "Centro Comercial Norte",
-    address = "Calle Serrano 89, Madrid",
-    latitude = 40.4198,
-    longitude = -3.7068,
-    category = PlaceCategory.MALL,
+    name = "Restaurante Sidrería El Ferroviario",
+    address = "Calle La Gascona, 5, Oviedo",
+    latitude = 43.36399675,
+    longitude = -5.84414329,
+    category = PlaceCategory.RESTAURANT,
     overallState = AccessibilityState.RED,
     dimensions = listOf(
         previewDimension(1, "acceso", "Llegada y acceso", AccessibilityState.RED)
@@ -109,11 +109,11 @@ internal val previewPlaceDifficult = Place(
 
 internal val previewPlaceNoData = Place(
     id = "99",
-    name = "Bar El Rincon",
-    address = "Calle Alcala 88, Madrid",
-    latitude = 40.4200,
-    longitude = -3.6950,
-    category = PlaceCategory.RESTAURANT
+    name = "Farmacia Tamargo",
+    address = "Avenida Hermanos Menéndez Pidal, 34, Oviedo",
+    latitude = 43.3604688,
+    longitude = -5.8587195,
+    category = PlaceCategory.PHARMACY
 )
 
 internal val previewPlaces = listOf(

@@ -53,7 +53,8 @@ fun DrawerMenu(
     val secondaryContentColor = colors.textSecondary
     val itemBgColor = colors.surfaceVariant
     val selectedItemBgColor = colors.primary
-    val selectedItemContentColor = Color.White
+    // onPrimary es blanco en claro y negro en oscuro: contraste AA en ambos.
+    val selectedItemContentColor = MaterialTheme.colorScheme.onPrimary
 
     Column(
         modifier = modifier
@@ -74,8 +75,8 @@ fun DrawerMenu(
             Box(
                 modifier = Modifier
                     .size(64.dp)
-                    .clip(CircleShape)
-                    .background(colors.primary.copy(alpha = 0.15f)),
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(colors.primary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -105,7 +106,7 @@ fun DrawerMenu(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
@@ -161,14 +162,22 @@ fun DrawerMenu(
 
         Spacer(modifier = Modifier.weight(1f))
 
+        HorizontalDivider(
+            modifier = Modifier.padding(bottom = 12.dp),
+            color = colors.divider.copy(alpha = 0.25f)
+        )
+
         // Logout Button
         TextButton(
             onClick = onLogout,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -212,6 +221,7 @@ private fun DrawerMenuItemRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = 52.dp)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -225,7 +235,8 @@ private fun DrawerMenuItemRow(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isSelected) selectedContentColor else contentColor
+                color = if (isSelected) selectedContentColor else contentColor,
+                maxLines = 1
             )
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -40,7 +41,6 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +62,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -80,7 +83,10 @@ import org.s3m4su.accesspath.map.openInGoogleMaps
 import org.s3m4su.accesspath.ui.components.PhotoGallery
 import org.s3m4su.accesspath.ui.components.PhotoLightbox
 import org.s3m4su.accesspath.ui.components.PhotoPlaceholder
+import org.s3m4su.accesspath.ui.components.SkeletonBlock
+import org.s3m4su.accesspath.ui.components.SkeletonLayout
 import org.s3m4su.accesspath.ui.components.getColor
+import org.s3m4su.accesspath.ui.components.rememberDelayedLoading
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /**
@@ -101,6 +107,7 @@ fun PlaceDetailScreen(
     val colors = AccessPathTheme.colors
     val viewModel: PlaceDetailViewModel = viewModel(key = "place-detail-${place.id}") { PlaceDetailViewModel() }
     val state by viewModel.state.collectAsState()
+    val showSkeleton = rememberDelayedLoading(state.loading)
 
     // Recargar al entrar (tambien al volver de Contribute, para ver el semaforo actualizado).
     LaunchedEffect(place.id) {
@@ -215,6 +222,7 @@ fun PlaceDetailScreen(
                 MiniSemaforoCard(
                     dimensions = dimensions,
                     loading = state.loading,
+                    showSkeleton = showSkeleton,
                     onOpenDetail = { showAccessibilityDialog = true }
                 )
 
@@ -231,7 +239,9 @@ fun PlaceDetailScreen(
                         text = error,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(bottom = 8.dp)
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Assertive }
                     )
                 }
 
@@ -316,12 +326,19 @@ fun PlaceDetailScreen(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
-                if (state.loading) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                        contentAlignment = Alignment.Center
+                if (state.loading || showSkeleton) {
+                    SkeletonLayout(
+                        show = showSkeleton,
+                        loadingLabel = "Cargando comentarios",
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        CircularProgressIndicator(color = colors.primary)
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SubmissionCardSkeleton(withPhotos = true)
+                            SubmissionCardSkeleton(withPhotos = false)
+                        }
                     }
                 } else if (submissions.isEmpty()) {
                     EmptySubmissions(
@@ -364,7 +381,9 @@ fun PlaceDetailScreen(
         // que la accion se ha realizado.
         SnackbarHost(
             hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .semantics { liveRegion = LiveRegionMode.Polite }
         )
     }
 
@@ -500,6 +519,7 @@ private fun LocationCard(
 private fun MiniSemaforoCard(
     dimensions: List<DimensionScore>,
     loading: Boolean,
+    showSkeleton: Boolean,
     onOpenDetail: () -> Unit
 ) {
     val colors = AccessPathTheme.colors
@@ -524,12 +544,33 @@ private fun MiniSemaforoCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             when {
-                loading && dimensions.isEmpty() -> {
-                    Text(
-                        text = "Cargando accesibilidad…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textTertiary
-                    )
+                (loading && dimensions.isEmpty()) || (showSkeleton && dimensions.isEmpty()) -> {
+                    SkeletonLayout(
+                        show = showSkeleton,
+                        loadingLabel = "Cargando accesibilidad",
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            repeat(3) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    SkeletonBlock(
+                                        modifier = Modifier.size(10.dp),
+                                        shape = CircleShape
+                                    )
+                                    SkeletonBlock(
+                                        modifier = Modifier.width(56.dp).height(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 withData.isEmpty() -> {
                     MiniSemaforoItem(name = "Sin datos aún", state = AccessibilityState.NO_DATA)
@@ -994,6 +1035,56 @@ private fun SubmissionCard(
                             PhotoPlaceholder(seed = photo.url, modifier = Modifier.fillMaxSize())
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** Tarjeta skeleton con la misma silueta que [SubmissionCard]. */
+@Composable
+private fun SubmissionCardSkeleton(withPhotos: Boolean) {
+    val colors = AccessPathTheme.colors
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = colors.surface,
+        tonalElevation = 1.dp
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonBlock(modifier = Modifier.size(40.dp), shape = CircleShape)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SkeletonBlock(modifier = Modifier.width(140.dp).height(16.dp))
+                    SkeletonBlock(modifier = Modifier.width(88.dp).height(12.dp))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                SkeletonBlock(modifier = Modifier.fillMaxWidth().height(14.dp))
+                SkeletonBlock(modifier = Modifier.fillMaxWidth().height(14.dp))
+                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
+            }
+            if (withPhotos) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SkeletonBlock(
+                        modifier = Modifier.size(72.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    SkeletonBlock(
+                        modifier = Modifier.size(72.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 }
             }
         }

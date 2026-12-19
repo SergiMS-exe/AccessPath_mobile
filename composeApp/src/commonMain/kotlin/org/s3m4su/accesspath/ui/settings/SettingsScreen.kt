@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -104,22 +105,30 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surfaceVariant,
+                        shape = RoundedCornerShape(20.dp),
+                        color = colors.surface,
+                        tonalElevation = 1.dp,
+                        shadowElevation = 1.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
-                                contentDescription = null,
-                                tint = colors.textPrimary
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = colors.primary.copy(alpha = 0.10f)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                                    contentDescription = null,
+                                    tint = colors.primary,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Modo oscuro",
@@ -127,6 +136,7 @@ fun SettingsScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.textPrimary
                                 )
+                                Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = if (isDarkMode) "Tema oscuro activado" else "Tema claro activado",
                                     style = MaterialTheme.typography.bodySmall,
@@ -137,16 +147,18 @@ fun SettingsScreen(
                                 checked = isDarkMode,
                                 onCheckedChange = onDarkModeToggle,
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = Color.White,
+                                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                                     checkedTrackColor = colors.primary,
                                     uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = colors.divider
+                                    uncheckedTrackColor = colors.textTertiary
                                 ),
                                 modifier = Modifier.semantics { contentDescription = "Modo oscuro" }
                             )
                         }
                     }
 
+                    Spacer(modifier = Modifier.height(24.dp))
+                    HorizontalDivider(color = colors.divider.copy(alpha = 0.25f))
                     Spacer(modifier = Modifier.height(24.dp))
 
                     // ---------- Mi perfil de accesibilidad ----------

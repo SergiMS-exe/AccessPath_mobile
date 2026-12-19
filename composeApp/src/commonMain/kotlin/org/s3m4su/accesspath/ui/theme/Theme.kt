@@ -17,11 +17,11 @@ object AccessibilityColors {
     object Light {
         val veryEasy = Color(0xFF1B5E20)      // Verde oscuro - contraste 7:1
         val veryEasyBg = Color(0xFFE8F5E9)    // Verde muy claro
-        val easy = Color(0xFF0277BD)           // Azul - contraste 5.5:1
+        val easy = Color(0xFF01579B)           // Azul oscuro - contraste >= 5:1
         val easyBg = Color(0xFFE1F5FE)        // Azul muy claro
-        val moderate = Color(0xFFE65100)       // Naranja oscuro - contraste 4.5:1
+        val moderate = Color(0xFFB34700)       // Naranja oscuro - 5.0:1 sobre su fondo
         val moderateBg = Color(0xFFFFF3E0)    // Naranja muy claro
-        val difficult = Color(0xFFC62828)      // Rojo oscuro - contraste 5.9:1
+        val difficult = Color(0xFFC62828)      // Rojo oscuro - contraste 4.9:1 sobre su fondo
         val difficultBg = Color(0xFFFFEBEE)   // Rojo muy claro
         val noData = Color(0xFF616161)         // Gris
         val noDataBg = Color(0xFFF5F5F5)      // Gris claro
@@ -54,17 +54,19 @@ object AppColors {
 
         // Textos
         val textPrimary = Color(0xFF1F1F1F)
-        val textSecondary = Color(0xFF757575)
+        // textSecondary: >= 6.1:1 sobre surface/background/surfaceVariant
+        // (#757575 fallaba 4.5:1 sobre background y surfaceVariant).
+        val textSecondary = Color(0xFF5C5C5C)
         // textTertiary: WCAG AA >= 4.5:1 sobre surface/background/surfaceVariant.
         // Antes #9E9E9E fallaba (2.46:1 sobre surfaceVariant). Subido a #6E6E6E (~5.1:1).
         val textTertiary = Color(0xFF6E6E6E)
 
-        // Acentos
+        // Acentos (texto/icono >= 4.5:1 sobre fondos claros)
         val primary = Color(0xFF6200EE)
         val primaryVariant = Color(0xFF3700B3)
-        val secondary = Color(0xFF03DAC6)
-        val success = Color(0xFF00C853)
-        val warning = Color(0xFFFF9800)
+        val secondary = Color(0xFF00796B)
+        val success = Color(0xFF157347)
+        val warning = Color(0xFFA34600)
         val error = Color(0xFFB00020)
 
         // UI Elements
@@ -209,12 +211,15 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = AppColors.Light.primary.copy(alpha = 0.12f),
     secondary = AppColors.Light.secondary,
+    onSecondary = Color.White,
     background = AppColors.Light.background,
     surface = AppColors.Light.surface,
     surfaceVariant = AppColors.Light.surfaceVariant,
     onBackground = AppColors.Light.textPrimary,
     onSurface = AppColors.Light.textPrimary,
-    error = AppColors.Light.error
+    onSurfaceVariant = AppColors.Light.textSecondary,
+    error = AppColors.Light.error,
+    onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -222,12 +227,15 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = Color.Black,
     primaryContainer = AppColors.Dark.primary.copy(alpha = 0.12f),
     secondary = AppColors.Dark.secondary,
+    onSecondary = Color.Black,
     background = AppColors.Dark.background,
     surface = AppColors.Dark.surface,
     surfaceVariant = AppColors.Dark.surfaceVariant,
     onBackground = AppColors.Dark.textPrimary,
     onSurface = AppColors.Dark.textPrimary,
-    error = AppColors.Dark.error
+    onSurfaceVariant = AppColors.Dark.textSecondary,
+    error = AppColors.Dark.error,
+    onError = Color.Black
 )
 
 @Composable

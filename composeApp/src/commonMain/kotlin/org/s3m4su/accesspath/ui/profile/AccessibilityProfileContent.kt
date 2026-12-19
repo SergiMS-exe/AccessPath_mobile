@@ -11,12 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,12 +27,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.s3m4su.accesspath.data.accessibility.FunctionalNeed
+import org.s3m4su.accesspath.ui.components.SkeletonBlock
+import org.s3m4su.accesspath.ui.components.SkeletonLayout
+import org.s3m4su.accesspath.ui.components.rememberDelayedLoading
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /**
@@ -49,13 +54,68 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
     val colors = AccessPathTheme.colors
     val viewModel: ProfileViewModel = viewModel(key = "profile") { ProfileViewModel() }
     val state by viewModel.state.collectAsState()
+    val showSkeleton = rememberDelayedLoading(state.loading)
 
-    if (state.loading) {
-        Box(
-            modifier = modifier.fillMaxWidth().padding(vertical = 48.dp),
-            contentAlignment = Alignment.Center
+    if (state.loading || showSkeleton) {
+        SkeletonLayout(
+            show = showSkeleton,
+            loadingLabel = "Cargando perfil",
+            modifier = modifier.fillMaxWidth()
         ) {
-            CircularProgressIndicator(color = colors.primary)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SkeletonBlock(modifier = Modifier.width(180.dp).height(16.dp))
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth().height(12.dp))
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth().height(12.dp))
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(12.dp))
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+                SkeletonBlock(modifier = Modifier.width(150.dp).height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    repeat(FunctionalNeed.entries.size) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surface,
+                            tonalElevation = 1.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                SkeletonBlock(modifier = Modifier.width(140.dp).height(16.dp))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth().height(12.dp))
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth().height(12.dp))
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth(0.75f).height(12.dp))
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                SkeletonBlock(
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
         }
         return
     }
@@ -147,7 +207,9 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
                 text = error,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Assertive }
             )
         }
 
@@ -155,7 +217,9 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 8.dp)
+                modifier = Modifier
+                    .padding(bottom = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,

@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -46,7 +48,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.abs
@@ -135,6 +140,11 @@ fun LandingScreen(
         val current = state.mapBounds
         val loaded = state.loadedBounds
         current != null && loaded != null && movedEnough(loaded, current)
+    }
+
+    // Atras cierra la ficha del lugar antes de salir de la pantalla.
+    PlatformBackHandler(enabled = selectedPlace != null) {
+        onSelectedPlaceChange(null)
     }
 
     ModalNavigationDrawer(
@@ -232,7 +242,8 @@ fun LandingScreen(
                     Card(
                         modifier = Modifier
                             .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
                         )
@@ -303,13 +314,13 @@ fun LandingScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Refresh,
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
                                     text = "Buscar en esta zona",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                         }
@@ -318,17 +329,27 @@ fun LandingScreen(
             }
 
             // FAB de sitios cercanos: navega a la pantalla de listado dentro
-            // del stack de navegacion. Se oculta cuando hay un sitio
-            // seleccionado para no pisar la modal de abajo.
-            if (selectedPlace == null) {
+            // del stack de navegacion. Se oculta con una transicion suave
+            // cuando hay un sitio seleccionado para no pisar la modal de abajo.
+            AnimatedVisibility(
+                visible = selectedPlace == null,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 24.dp),
+                enter = fadeIn(tween(180)) + scaleIn(
+                    initialScale = 0.85f,
+                    animationSpec = tween(220)
+                ),
+                exit = fadeOut(tween(140)) + scaleOut(
+                    targetScale = 0.85f,
+                    animationSpec = tween(160)
+                )
+            ) {
                 MapFab(
                     onClick = {
                         focusManager.clearFocus()
                         onOpenNearbyPlaces(state.mapCenter ?: defaultLocation)
-                    },
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 24.dp)
+                    }
                 )
             }
 

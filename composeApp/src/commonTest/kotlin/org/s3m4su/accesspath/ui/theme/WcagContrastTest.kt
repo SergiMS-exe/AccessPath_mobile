@@ -65,48 +65,34 @@ class WcagContrastTest {
 
     @Test
     fun `light theme textSecondary on all surfaces meets AA`() {
-        // #6E6E6E garantiza >= 4.5:1 sobre los 3 fondos de AppColors.Light
-        // (#757575 solo daba 4.4 sobre #FAFAFA, fuera de WCAG AA).
-        val r1 = ratio("#6E6E6E", "#FFFFFF")
-        val r2 = ratio("#6E6E6E", "#FAFAFA")
-        val r3 = ratio("#6E6E6E", "#F5F5F5")
-        val min = minOf(r1, r2, r3)
-        assertTrue(min >= 4.5,
-            "textSecondary #6E6E6E falla en al menos un fondo: surface=$r1, background=$r2, surfaceVariant=$r3")
+        // textSecondary #5C5C5C: >= 6.1:1 sobre los 3 fondos claros.
+        for (bg in listOf(AppColors.Light.surface, AppColors.Light.background, AppColors.Light.surfaceVariant)) {
+            assertAA(AppColors.Light.textSecondary, bg, "textSecondary on $bg")
+        }
     }
 
     @Test
     fun `light theme textTertiary meets AA on all surfaces after fix`() {
-        val newTertiary = "#6E6E6E"
-        val r1 = ratio(newTertiary, "#FFFFFF")
-        val r2 = ratio(newTertiary, "#FAFAFA")
-        val r3 = ratio(newTertiary, "#F5F5F5")
-        val min = minOf(r1, r2, r3)
-        assertTrue(min >= 4.5,
-            "textTertiary light $newTertiary falla en algun fondo: surface=$r1, background=$r2, surfaceVariant=$r3")
+        for (bg in listOf(AppColors.Light.surface, AppColors.Light.background, AppColors.Light.surfaceVariant)) {
+            assertAA(AppColors.Light.textTertiary, bg, "textTertiary on $bg")
+        }
     }
 
     @Test
-    fun `dark theme textTertiary meets AA on all surfaces after fix`() {
-        val newTertiary = "#A0A0A0"
-        val r1 = ratio(newTertiary, "#1E1E1E")
-        val r2 = ratio(newTertiary, "#121212")
-        val r3 = ratio(newTertiary, "#2D2D2D")
-        val min = minOf(r1, r2, r3)
-        assertTrue(min >= 4.5,
-            "textTertiary dark $newTertiary falla en algun fondo: surface=$r1, background=$r2, surfaceVariant=$r3")
+    fun `dark theme textSecondary and textTertiary meet AA on all surfaces`() {
+        for (bg in listOf(AppColors.Dark.surface, AppColors.Dark.background, AppColors.Dark.surfaceVariant)) {
+            assertAA(AppColors.Dark.textSecondary, bg, "textSecondary on $bg (dark)")
+            assertAA(AppColors.Dark.textTertiary, bg, "textTertiary on $bg (dark)")
+        }
     }
 
     @Test
     fun `light theme accessibility palette contrasts meet AA on bg colors`() {
-        assertAA(AppColors.Light.textPrimary, "#E8F5E9", "veryEasy on veryEasyBg")
-        // #01579B en lugar de #0277BD: el azul original daba 4.27:1 sobre
-        // #E1F5FE, fuera de AA 4.5:1.
-        assertAA("#01579B", "#E1F5FE", "easy on easyBg")
-        // #BF360C en lugar de #E65100: el naranja original daba 3.45:1 sobre
-        // #FFF3E0, fuera de AA 4.5:1.
-        assertAA("#BF360C", "#FFF3E0", "moderate on moderateBg")
-        assertAA("#C62828", "#FFEBEE", "difficult on difficultBg")
+        assertAA(AccessibilityColors.Light.veryEasy, AccessibilityColors.Light.veryEasyBg, "veryEasy on veryEasyBg")
+        assertAA(AccessibilityColors.Light.easy, AccessibilityColors.Light.easyBg, "easy on easyBg")
+        assertAA(AccessibilityColors.Light.moderate, AccessibilityColors.Light.moderateBg, "moderate on moderateBg")
+        assertAA(AccessibilityColors.Light.difficult, AccessibilityColors.Light.difficultBg, "difficult on difficultBg")
+        assertAA(AccessibilityColors.Light.noData, AccessibilityColors.Light.noDataBg, "noData on noDataBg")
     }
 
     @Test
@@ -118,10 +104,41 @@ class WcagContrastTest {
 
     @Test
     fun `dark theme accessibility palette contrasts meet AA`() {
-        assertAA(AppColors.Dark.textPrimary, "#1B3D1F", "veryEasy on veryEasyBg (dark)")
-        assertAA("#4FC3F7", "#0D3347", "easy on easyBg (dark)")
-        assertAA("#FFB74D", "#4A2800", "moderate on moderateBg (dark)")
-        assertAA("#E57373", "#4A1C1C", "difficult on difficultBg (dark)")
+        assertAA(AccessibilityColors.Dark.veryEasy, AccessibilityColors.Dark.veryEasyBg, "veryEasy on veryEasyBg (dark)")
+        assertAA(AccessibilityColors.Dark.easy, AccessibilityColors.Dark.easyBg, "easy on easyBg (dark)")
+        assertAA(AccessibilityColors.Dark.moderate, AccessibilityColors.Dark.moderateBg, "moderate on moderateBg (dark)")
+        assertAA(AccessibilityColors.Dark.difficult, AccessibilityColors.Dark.difficultBg, "difficult on difficultBg (dark)")
+        assertAA(AccessibilityColors.Dark.noData, AccessibilityColors.Dark.noDataBg, "noData on noDataBg (dark)")
+    }
+
+    @Test
+    fun `light theme accent and status colors meet AA as text on light surfaces`() {
+        val accents = listOf(
+            "primary" to AppColors.Light.primary,
+            "secondary" to AppColors.Light.secondary,
+            "success" to AppColors.Light.success,
+            "warning" to AppColors.Light.warning,
+            "error" to AppColors.Light.error,
+        )
+        for ((name, color) in accents) {
+            assertAA(color, "#FFFFFF", "$name on surface")
+            assertAA(color, "#FAFAFA", "$name on background")
+        }
+    }
+
+    @Test
+    fun `dark theme accent and status colors meet AA as text on dark surface`() {
+        val accents = listOf(
+            "primary" to AppColors.Dark.primary,
+            "secondary" to AppColors.Dark.secondary,
+            "success" to AppColors.Dark.success,
+            "warning" to AppColors.Dark.warning,
+            "error" to AppColors.Dark.error,
+        )
+        for ((name, color) in accents) {
+            assertAA(color, "#1E1E1E", "$name on surface (dark)")
+            assertAA(color, "#121212", "$name on background (dark)")
+        }
     }
 
     @Test

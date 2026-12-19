@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -56,7 +58,10 @@ import org.s3m4su.accesspath.ui.PlatformBackHandler
 import org.s3m4su.accesspath.ui.components.AccessibilityStateChip
 import org.s3m4su.accesspath.ui.components.PickedPhoto
 import org.s3m4su.accesspath.ui.components.PickedPhotoThumbnail
+import org.s3m4su.accesspath.ui.components.SkeletonBlock
+import org.s3m4su.accesspath.ui.components.SkeletonLayout
 import org.s3m4su.accesspath.ui.components.formatPhotoSize
+import org.s3m4su.accesspath.ui.components.rememberDelayedLoading
 import org.s3m4su.accesspath.ui.components.rememberPhotoPickerLauncher
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
@@ -91,6 +96,8 @@ fun ContributeScreen(
     val viewModel: ContributeViewModel =
         viewModel(key = "contribute-${place.id}") { ContributeViewModel(placeId) }
     val state by viewModel.state.collectAsState()
+    val showQuestionSkeleton = rememberDelayedLoading(state.loading)
+    val showQuestionLoading = state.loading || showQuestionSkeleton
 
     var comment by remember { mutableStateOf("") }
     var pickedPhoto by remember { mutableStateOf<PickedPhoto?>(null) }
@@ -259,23 +266,60 @@ fun ContributeScreen(
                             text = error,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                            modifier = Modifier
+                                .padding(vertical = 8.dp)
+                                .semantics { liveRegion = LiveRegionMode.Assertive }
                         )
                     }
 
                     // Zona de pregunta: siempre en la misma posicion.
                     AnimatedContent(
-                        targetState = Triple(state.loading, question?.criterion?.id, noMoreQuestions),
+                        targetState = Triple(showQuestionLoading, question?.criterion?.id, noMoreQuestions),
                         transitionSpec = { fadeIn() togetherWith fadeOut() },
                         label = "question"
                     ) { (loading, _, finished) ->
                         when {
                             loading -> {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                    contentAlignment = Alignment.Center
+                                SkeletonLayout(
+                                    show = showQuestionSkeleton,
+                                    loadingLabel = "Cargando pregunta",
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    CircularProgressIndicator(color = colors.primary)
+                                    Column(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(top = 4.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            SkeletonBlock(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.85f)
+                                                    .height(26.dp)
+                                            )
+                                            SkeletonBlock(
+                                                modifier = Modifier
+                                                    .fillMaxWidth(0.65f)
+                                                    .height(26.dp)
+                                            )
+                                        }
+                                        SkeletonBlock(
+                                            modifier = Modifier.width(180.dp).height(12.dp)
+                                        )
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            repeat(4) {
+                                                SkeletonBlock(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(56.dp),
+                                                    shape = RoundedCornerShape(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             finished -> {
@@ -528,7 +572,8 @@ private fun CommentDetailScreen(
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
             )
         }
 
@@ -693,7 +738,8 @@ private fun PhotoDetailScreen(
             Text(
                 text = error,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
             )
         }
 
@@ -728,7 +774,9 @@ private fun SavedRow(text: String) {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = colors.surfaceVariant,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
