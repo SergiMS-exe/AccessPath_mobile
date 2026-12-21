@@ -138,7 +138,7 @@ fun PhotoGallery(
                         Text(
                             text = "Toca para añadir una foto",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = colors.primary
                         )
                     }
@@ -181,7 +181,7 @@ fun PhotoGallery(
                     Text(
                         text = "${photos.size} foto${if (photos.size == 1) "" else "s"}",
                         style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White
                     )
                 }
@@ -234,7 +234,7 @@ private fun AddPhotoTile(onClick: () -> Unit) {
         Text(
             text = "Añadir foto",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = colors.primary,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -306,7 +306,7 @@ fun PhotoLightbox(
                 Text(
                     text = "${pagerState.currentPage + 1} / ${photos.size}",
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )

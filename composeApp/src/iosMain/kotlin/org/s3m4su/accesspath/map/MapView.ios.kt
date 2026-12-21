@@ -7,6 +7,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.interop.UIKitView
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.*
 import platform.darwin.NSObject
@@ -29,6 +32,11 @@ actual fun MapViewWithMarkers(
     val metersPerZoom = remember(zoom) {
         val baseMeters = 1000.0
         baseMeters * (15.0 / zoom)
+    }
+
+    // Pins identicos a los marcadores SVG de la web (mismos colores y forma).
+    val markerImages = remember {
+        AccessibilityState.entries.associateWith { state -> markerPinImage(state) }
     }
 
     // Estado "vivo" que el delegate lee en cada callback: asi los closures no se
@@ -90,31 +98,17 @@ actual fun MapViewWithMarkers(
                 if (viewForAnnotation is MKUserLocation) {
                     return null
                 }
-
+                val annotation = viewForAnnotation as? MKPointAnnotation ?: return null
                 val identifier = "PlaceMarker"
-                var annotationView = mapView.dequeueReusableAnnotationViewWithIdentifier(identifier)
-
-                if (annotationView == null) {
-                    annotationView = MKMarkerAnnotationView(viewForAnnotation, identifier)
-                    annotationView.canShowCallout = true
-                } else {
-                    annotationView.annotation = viewForAnnotation
-                }
-
-                // Colorea por el estado global del semaforo (4 estados).
-                val markerView = annotationView as? MKMarkerAnnotationView
-                val annotation = viewForAnnotation as? MKPointAnnotation
-                annotation?.title()?.let { title ->
-                    currentPlaces.value.find { it.name == title }?.let { place ->
-                        markerView?.markerTintColor = when (place.overallState) {
-                            AccessibilityState.GREEN -> UIColor.systemGreenColor
-                            AccessibilityState.YELLOW -> UIColor.systemOrangeColor
-                            AccessibilityState.RED -> UIColor.systemRedColor
-                            AccessibilityState.NO_DATA -> UIColor.systemBlueColor
-                        }
-                    }
-                }
-
+                val annotationView = (mapView.dequeueReusableAnnotationViewWithIdentifier(identifier)
+                    ?: MKAnnotationView(annotation, identifier)) as MKAnnotationView
+                annotationView.annotation = annotation
+                annotationView.canShowCallout = true
+                val state = currentPlaces.value.find { it.name == annotation.title() }?.overallState
+                    ?: AccessibilityState.NO_DATA
+                annotationView.image = markerImages[state]
+                // El icono mide 27x43: la punta inferior debe caer en la coordenada.
+                annotationView.centerOffset = CGPointMake(0.0, -19.5)
                 return annotationView
             }
         }
@@ -178,4 +172,50 @@ actual fun MapView(
         onCameraIdle = null,
         onMapClick = null
     )
+}
+
+/** Dibuja el mismo pin que la web: 27x43, color markerHex, borde y punto blancos. */
+@OptIn(ExperimentalForeignApi::class)
+private fun markerPinImage(state: AccessibilityState): UIImage {
+    val renderer = UIGraphicsImageRenderer(size = CGSizeMake(27.0, 43.0))
+    return renderer.imageWithActions {
+        val pin = UIBezierPath.bezierPath()
+        pin.moveToPoint(CGPointMake(13.5, 1.0))
+        pin.addCurveToPoint(
+            CGPointMake(1.0, 13.5),
+            controlPoint1 = CGPointMake(6.6, 1.0),
+            controlPoint2 = CGPointMake(1.0, 6.6)
+        )
+        pin.addCurveToPoint(
+            CGPointMake(13.5, 41.2),
+            controlPoint1 = CGPointMake(1.0, 22.9),
+            controlPoint2 = CGPointMake(13.5, 41.2)
+        )
+        pin.addCurveToPoint(
+            CGPointMake(26.0, 13.5),
+            controlPoint1 = CGPointMake(13.5, 41.2),
+            controlPoint2 = CGPointMake(26.0, 22.9)
+        )
+        pin.addCurveToPoint(
+            CGPointMake(13.5, 1.0),
+            controlPoint1 = CGPointMake(26.0, 6.6),
+            controlPoint2 = CGPointMake(20.4, 1.0)
+        )
+        pin.closePath()
+        markerColor(state).setFill()
+        pin.fill()
+        UIColor.whiteColor.setStroke()
+        pin.lineWidth = 1.5
+        pin.stroke()
+        val dot = UIBezierPath.bezierPathWithOvalInRect(CGRectMake(8.5, 8.5, 10.0, 10.0))
+        UIColor.whiteColor.setFill()
+        dot.fill()
+    }
+}
+
+private fun markerColor(state: AccessibilityState): UIColor = when (state) {
+    AccessibilityState.GREEN -> UIColor.colorWithRed(52.0 / 255.0, green = 168.0 / 255.0, blue = 83.0 / 255.0, alpha = 1.0)
+    AccessibilityState.YELLOW -> UIColor.colorWithRed(251.0 / 255.0, green = 188.0 / 255.0, blue = 4.0 / 255.0, alpha = 1.0)
+    AccessibilityState.RED -> UIColor.colorWithRed(234.0 / 255.0, green = 67.0 / 255.0, blue = 53.0 / 255.0, alpha = 1.0)
+    AccessibilityState.NO_DATA -> UIColor.colorWithRed(66.0 / 255.0, green = 133.0 / 255.0, blue = 244.0 / 255.0, alpha = 1.0)
 }

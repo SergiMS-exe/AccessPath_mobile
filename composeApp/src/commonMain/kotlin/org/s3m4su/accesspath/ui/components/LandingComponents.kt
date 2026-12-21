@@ -414,7 +414,7 @@ fun SearchBar(
                             Text(
                                 text = "Categoria",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.textPrimary
                             )
                             if (filter.activeCount > 0) {
@@ -520,14 +520,14 @@ fun SearchBar(
                             Text(
                                 text = "Estado de accesibilidad",
                                 style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.textPrimary
                             )
                             Text(
                                 text = if (filter.states.isEmpty()) "Cualquiera"
                                        else "${filter.states.size} elegido${if (filter.states.size == 1) "" else "s"}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.primary
                             )
                         }
@@ -736,7 +736,7 @@ fun PlaceBottomSheet(
                         Text(
                             text = place.name,
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = colors.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -816,7 +816,7 @@ fun PlaceBottomSheet(
                     ) {
                         Text(
                             text = "Detalles",
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -841,7 +841,7 @@ fun PlaceBottomSheet(
                     ) {
                         Text(
                             text = "Ir ahora",
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -907,7 +907,7 @@ fun AccessibilityStateChip(
             Text(
                 text = state.label,
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = state.getColor()
             )
         }

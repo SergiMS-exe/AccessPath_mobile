@@ -134,7 +134,7 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
                 Text(
                     text = "¿Para qué sirve esto?",
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.textPrimary
                 )
                 Text(
@@ -153,7 +153,7 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
         Text(
             text = "Mis necesidades",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = colors.textPrimary
         )
         Spacer(modifier = Modifier.height(12.dp))
@@ -184,7 +184,7 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
                         Text(
                             text = need.label,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                             color = if (selected) colors.primary else colors.textPrimary
                         )
                         if (selected) {
@@ -252,7 +252,7 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
         ) {
-            Text(text = "Guardar y dar consentimiento", fontWeight = FontWeight.SemiBold)
+            Text(text = "Guardar y dar consentimiento", fontWeight = FontWeight.Medium)
         }
 
         if (state.hasConsent) {

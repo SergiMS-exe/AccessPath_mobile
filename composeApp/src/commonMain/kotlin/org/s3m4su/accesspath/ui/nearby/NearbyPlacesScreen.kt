@@ -152,7 +152,7 @@ fun NearbyPlacesScreen(
                             Text(
                                 text = formatDistanceKm(distanceKm),
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.primary,
                                 modifier = Modifier.padding(horizontal = 8.dp)
                             )

@@ -112,7 +112,7 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
             Text(
                 text = "AccessPath",
                 style = MaterialTheme.typography.headlineMedium,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                 color = colors.textPrimary
             )
             Text(

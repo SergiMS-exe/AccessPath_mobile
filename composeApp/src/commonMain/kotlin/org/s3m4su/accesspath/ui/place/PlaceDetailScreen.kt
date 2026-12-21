@@ -179,7 +179,7 @@ fun PlaceDetailScreen(
                 Text(
                     text = place.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.textPrimary,
                     modifier = Modifier.weight(1f),
                     maxLines = 1
@@ -269,7 +269,7 @@ fun PlaceDetailScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(text = "Continuar valorando", fontWeight = FontWeight.SemiBold)
+                            Text(text = "Continuar valorando", fontWeight = FontWeight.Medium)
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
@@ -290,7 +290,7 @@ fun PlaceDetailScreen(
                             )
                             Text(
                                 text = "Mis contribuciones",
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -311,7 +311,7 @@ fun PlaceDetailScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(text = "Quiero valorar", fontWeight = FontWeight.SemiBold)
+                            Text(text = "Quiero valorar", fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -473,7 +473,7 @@ private fun LocationCard(
                             Text(
                                 text = "Abrir en Google Maps",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -596,7 +596,7 @@ private fun MiniSemaforoCard(
                         ) {
                             Text(
                                 text = if (expanded) "Ver menos" else "Ver mas ($hidden)",
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.primary
                             )
                             Icon(
@@ -620,7 +620,7 @@ private fun MiniSemaforoCard(
             ) {
                 Text(
                     text = "Ver detalle",
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = if (canOpenDetail) colors.primary else colors.textTertiary
                 )
                 Icon(
@@ -654,7 +654,7 @@ private fun MiniSemaforoItem(
         Text(
             text = name,
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = colors.textPrimary
         )
         Text(
@@ -743,7 +743,7 @@ private fun AccessibilityDetailDialog(
                     Text(
                         text = "Accesibilidad en detalle",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                     IconButton(onClick = onDismiss) {
@@ -766,7 +766,7 @@ private fun AccessibilityDetailDialog(
                         Text(
                             text = "Para ti",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = colors.primary
                         )
                     }
@@ -782,7 +782,7 @@ private fun AccessibilityDetailDialog(
                             ) {
                                 Text(
                                     text = "Ver el resto (${others.size})",
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = colors.primary
                                 )
                             }
@@ -790,7 +790,7 @@ private fun AccessibilityDetailDialog(
                             Text(
                                 text = "Resto de dimensiones",
                                 style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.textSecondary
                             )
                             others.forEach { dimension ->
@@ -835,7 +835,7 @@ private fun DimensionSemaforoCard(dimension: DimensionScore) {
                     Text(
                         text = dimension.name,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                     Row(
@@ -851,7 +851,7 @@ private fun DimensionSemaforoCard(dimension: DimensionScore) {
                         Text(
                             text = dimension.state.label,
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = dimension.state.getColor()
                         )
                         if (dimension.nContributions > 0) {
@@ -936,7 +936,7 @@ private fun CriterionRow(criterion: CriterionScore) {
                 Text(
                     text = criterion.state.label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = criterion.state.getColor()
                 )
             }
@@ -994,7 +994,7 @@ private fun SubmissionCard(
                     Text(
                         text = submission.authorName.take(1).uppercase(),
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.primary
                     )
                 }
@@ -1002,7 +1002,7 @@ private fun SubmissionCard(
                     Text(
                         text = submission.authorName,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                     submission.createdAt?.let { date ->
@@ -1096,7 +1096,7 @@ private fun SectionTitle(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.Medium,
         color = AccessPathTheme.colors.textPrimary
     )
 }
@@ -1139,7 +1139,7 @@ private fun AddCommentPromptCard(onClick: () -> Unit) {
             Text(
                 text = "Añade tu comentario",
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = colors.textPrimary
             )
             Text(
@@ -1169,7 +1169,7 @@ private fun EmptySubmissions(onClick: () -> Unit = {}) {
             Text(
                 text = "Aún nadie ha contado nada",
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = colors.textSecondary
             )
             Text(
@@ -1191,7 +1191,7 @@ private fun EmptySubmissions(onClick: () -> Unit = {}) {
                 Text(
                     text = "Toca para añadir un comentario",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.primary
                 )
             }
@@ -1236,7 +1236,7 @@ private fun MyRatingBadge(
                 Text(
                     text = "Tu valoración",
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.textPrimary
                 )
                 val parts = buildList {
@@ -1260,7 +1260,7 @@ private fun MyRatingBadge(
             Text(
                 text = "Ver detalle",
                 style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = colors.primary
             )
         }
@@ -1305,7 +1305,7 @@ private fun MySubmissionDialog(
                     Text(
                         text = "Tus contribuciones",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                     IconButton(onClick = onDismiss) {
@@ -1403,7 +1403,7 @@ private fun MySubmissionDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(text = "Continuar valorando", fontWeight = FontWeight.SemiBold)
+                            Text(text = "Continuar valorando", fontWeight = FontWeight.Medium)
                         }
                     }
                 }

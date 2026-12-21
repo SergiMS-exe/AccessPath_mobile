@@ -235,7 +235,7 @@ fun PlaceListRow(
                 Text(
                     text = place.name,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -349,7 +349,7 @@ private fun PlaceListEmpty(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
             textAlign = TextAlign.Center
         )
@@ -392,7 +392,7 @@ private fun PlaceListError(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
             ) {
-                Text(text = "Reintentar", fontWeight = FontWeight.SemiBold)
+                Text(text = "Reintentar", fontWeight = FontWeight.Medium)
             }
         }
     }

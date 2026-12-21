@@ -93,7 +93,7 @@ fun DrawerMenu(
                 Text(
                     text = userProfile.name,
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = contentColor
                 )
 
@@ -105,7 +105,7 @@ fun DrawerMenu(
                         Text(
                             text = badge,
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
@@ -234,7 +234,7 @@ private fun DrawerMenuItemRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = if (isSelected) selectedContentColor else contentColor,
                 maxLines = 1
             )

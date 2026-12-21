@@ -83,7 +83,7 @@ fun SettingsScreen(
                     Text(
                         text = "Configuracion",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                 }
@@ -98,7 +98,7 @@ fun SettingsScreen(
                     Text(
                         text = "Apariencia",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
 
@@ -133,7 +133,7 @@ fun SettingsScreen(
                                 Text(
                                     text = "Modo oscuro",
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontWeight = FontWeight.Medium,
                                     color = colors.textPrimary
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -165,7 +165,7 @@ fun SettingsScreen(
                     Text(
                         text = "Mi perfil de accesibilidad",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
 

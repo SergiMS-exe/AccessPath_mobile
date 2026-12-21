@@ -179,7 +179,7 @@ fun ContributeScreen(
                             Text(
                                 text = place.name,
                                 style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.Medium,
                                 color = colors.textPrimary,
                                 maxLines = 1
                             )
@@ -253,7 +253,7 @@ fun ContributeScreen(
                                             contentDescription = null,
                                             modifier = Modifier.size(18.dp)
                                         )
-                                        Text(text = "Deshacer", fontWeight = FontWeight.SemiBold)
+                                        Text(text = "Deshacer", fontWeight = FontWeight.Medium)
                                     }
                                 }
                             }
@@ -336,7 +336,7 @@ fun ContributeScreen(
                                             text = if (state.answeredCount > 0) "¡Gracias por tu ayuda!"
                                             else "Este sitio ya está muy valorado",
                                             style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Medium,
                                             color = colors.textPrimary
                                         )
                                         Text(
@@ -354,7 +354,7 @@ fun ContributeScreen(
                                         Text(
                                             text = criterion.prompt,
                                             style = MaterialTheme.typography.headlineSmall,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.Medium,
                                             color = colors.textPrimary,
                                             modifier = Modifier.padding(top = 4.dp)
                                         )
@@ -409,7 +409,7 @@ fun ContributeScreen(
                     Text(
                         text = "¿Quieres añadir algo más? (opcional)",
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -441,7 +441,7 @@ fun ContributeScreen(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
                     ) {
-                        Text(text = "Terminar", fontWeight = FontWeight.SemiBold)
+                        Text(text = "Terminar", fontWeight = FontWeight.Medium)
                     }
 
                     Spacer(modifier = Modifier.height(32.dp))
@@ -473,7 +473,7 @@ private fun OptionalEntryButton(
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
-        Text(text = text, fontWeight = FontWeight.SemiBold)
+        Text(text = text, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -497,7 +497,7 @@ private fun DetailHeader(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
             modifier = Modifier.weight(1f)
         )
@@ -563,7 +563,7 @@ private fun CommentDetailScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
             ) {
-                Text(text = "Guardar comentario", fontWeight = FontWeight.SemiBold)
+                Text(text = "Guardar comentario", fontWeight = FontWeight.Medium)
             }
         }
 
@@ -594,7 +594,7 @@ private fun CommentDetailScreen(
         ) {
             Text(
                 text = "Volver a valorar",
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = colors.primary
             )
         }
@@ -657,7 +657,7 @@ private fun PhotoDetailScreen(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "Elegir una foto", fontWeight = FontWeight.SemiBold)
+                Text(text = "Elegir una foto", fontWeight = FontWeight.Medium)
             }
         } else {
             Surface(
@@ -715,7 +715,7 @@ private fun PhotoDetailScreen(
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
                 ) {
-                    Text(text = "Guardar foto", fontWeight = FontWeight.SemiBold)
+                    Text(text = "Guardar foto", fontWeight = FontWeight.Medium)
                 }
                 Spacer(modifier = Modifier.height(4.dp))
             }
@@ -727,7 +727,7 @@ private fun PhotoDetailScreen(
             ) {
                 Text(
                     text = if (photoSaved) "Elegir otra foto" else "Cambiar foto",
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.primary
                 )
             }
@@ -760,7 +760,7 @@ private fun PhotoDetailScreen(
         ) {
             Text(
                 text = "Volver a valorar",
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = colors.primary
             )
         }
@@ -792,7 +792,7 @@ private fun SavedRow(text: String) {
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 color = colors.textPrimary
             )
         }

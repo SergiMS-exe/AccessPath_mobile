@@ -211,7 +211,7 @@ fun AddPlaceSheet(
                 Text(
                     text = if (pendingName == null) "Añadir lugar" else "Enviado a revision",
                     style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     color = colors.textPrimary
                 )
 
@@ -398,7 +398,7 @@ fun AddPlaceSheet(
                         Text(
                             text = "Añadir este sitio",
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = colors.textPrimary
                         )
                         Text(

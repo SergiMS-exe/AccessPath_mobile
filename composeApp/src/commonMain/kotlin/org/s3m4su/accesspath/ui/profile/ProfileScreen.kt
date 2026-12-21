@@ -64,7 +64,7 @@ fun ProfileScreen(
                     Text(
                         text = "Mi perfil de accesibilidad",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
                     )
                 }
