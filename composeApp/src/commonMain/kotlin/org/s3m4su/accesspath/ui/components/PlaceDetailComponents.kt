@@ -30,14 +30,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import kotlin.math.abs
 import org.s3m4su.accesspath.ui.PlatformBackHandler
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
@@ -47,10 +53,9 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 // =============================================================================
 
 /**
- * Placeholder visual de una foto. Mientras no haya carga real de imagenes,
- * deriva un degradado deterministico a partir del [seed] para que cada foto se
- * vea distinta y reconocible. Cuando se incorpore una libreria de imagenes,
- * este componente pasara a cargar la URL real.
+ * Placeholder visual de una foto. Se usa como respaldo mientras carga o si
+ * falla una imagen real: deriva un degradado deterministico a partir del
+ * [seed] para que cada foto se vea distinta y reconocible.
  */
 @Composable
 fun PhotoPlaceholder(
@@ -75,17 +80,53 @@ fun PhotoPlaceholder(
     }
 }
 
+/** Foto de una galeria con su URL (miniatura opcional) y texto alternativo. */
+data class GalleryPhoto(
+    val url: String,
+    val thumbUrl: String? = null,
+    val contentDescription: String = "Foto del lugar"
+)
+
+/**
+ * Imagen real remota con Coil (multiplataforma). Mientras carga o si falla se
+ * muestra el degradado deterministico de [PhotoPlaceholder] para no dejar un
+ * hueco vacio. El texto alternativo viaja siempre en [contentDescription].
+ */
+@Composable
+fun RemotePhoto(
+    url: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val colors = AccessPathTheme.colors
+    var failed by remember(url) { mutableStateOf(false) }
+    if (url.isBlank() || failed) {
+        PhotoPlaceholder(seed = url, modifier = modifier)
+        return
+    }
+    AsyncImage(
+        model = url,
+        contentDescription = contentDescription,
+        contentScale = contentScale,
+        modifier = modifier,
+        placeholder = androidx.compose.ui.graphics.painter.ColorPainter(colors.surfaceVariant),
+        error = androidx.compose.ui.graphics.painter.ColorPainter(colors.surfaceVariant),
+        onError = { failed = true }
+    )
+}
+
 /**
  * Galeria de fotos del detalle: una foto principal grande y, debajo, un
  * carrusel horizontal con el resto de fotos. El ultimo elemento del carrusel
  * es siempre una tarjeta para anadir una foto (si se pasa [onAddPhoto]).
- * [photos] son seeds/URLs. Tocar una foto abre el visor a pantalla completa
- * via [onPhotoClick] (indice dentro de [photos]). Si no hay fotos y se pasa
- * [onAddPhoto], toda la zona vacia es tocable para abrir la aportacion de foto.
+ * Tocar una foto abre el visor a pantalla completa via [onPhotoClick] (indice
+ * dentro de [photos]). Si no hay fotos y se pasa [onAddPhoto], toda la zona
+ * vacia es tocable para abrir la aportacion de foto.
  */
 @Composable
 fun PhotoGallery(
-    photos: List<String>,
+    photos: List<GalleryPhoto>,
     onPhotoClick: (Int) -> Unit,
     onAddPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -155,9 +196,15 @@ fun PhotoGallery(
                 .fillMaxWidth()
                 .height(210.dp)
                 .clip(RoundedCornerShape(20.dp))
-                .clickable { onPhotoClick(0) }
+                .clickable(onClickLabel = "Ampliar ${photos.first().contentDescription}") {
+                    onPhotoClick(0)
+                }
         ) {
-            PhotoPlaceholder(seed = photos.first(), modifier = Modifier.fillMaxSize())
+            RemotePhoto(
+                url = photos.first().thumbUrl ?: photos.first().url,
+                contentDescription = photos.first().contentDescription,
+                modifier = Modifier.fillMaxSize()
+            )
 
             // Pildora con el total de fotos
             Surface(
@@ -196,9 +243,15 @@ fun PhotoGallery(
                     modifier = Modifier
                         .size(84.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { onPhotoClick(index + 1) }
+                        .clickable(onClickLabel = "Ampliar ${photo.contentDescription}") {
+                            onPhotoClick(index + 1)
+                        }
                 ) {
-                    PhotoPlaceholder(seed = photo, modifier = Modifier.fillMaxSize())
+                    RemotePhoto(
+                        url = photo.thumbUrl ?: photo.url,
+                        contentDescription = photo.contentDescription,
+                        modifier = Modifier.fillMaxSize()
+                    )
                 }
             }
             if (onAddPhoto != null) {
@@ -249,7 +302,7 @@ private fun AddPhotoTile(onClick: () -> Unit) {
  */
 @Composable
 fun PhotoLightbox(
-    photos: List<String>,
+    photos: List<GalleryPhoto>,
     startIndex: Int,
     onClose: () -> Unit
 ) {
@@ -274,8 +327,10 @@ fun PhotoLightbox(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
             ) {
-                PhotoPlaceholder(
-                    seed = photos[page],
+                RemotePhoto(
+                    url = photos[page].url,
+                    contentDescription = photos[page].contentDescription,
+                    contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(0.85f)

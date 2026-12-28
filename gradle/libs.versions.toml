@@ -11,6 +11,7 @@ androidx-lifecycle = "2.8.4"
 androidx-testExt = "1.2.1"
 androidx-test-rules = "1.5.0"
 composeMultiplatform = "1.7.3"
+coil = "3.0.4"
 junit = "4.13.2"
 kotlin = "2.1.0"
 playServicesLocation = "21.3.0"
@@ -51,6 +52,8 @@ compose-ui-test-manifest = { module = "org.jetbrains.compose.ui:ui-test-manifest
 compose-ui-tooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }
 compose-ui-tooling-preview = { module = "org.jetbrains.compose.ui:ui-tooling-preview", version.ref = "composeMultiplatform" }
 compose-components-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "composeMultiplatform" }
+coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
+coil-network-ktor3 = { module = "io.coil-kt.coil3:coil-network-ktor3", version.ref = "coil" }
 androidx-ui-tooling-preview-android = { group = "androidx.compose.ui", name = "ui-tooling-preview-android", version.ref = "uiToolingPreviewAndroid" }
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }

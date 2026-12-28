@@ -7,15 +7,23 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.s3m4su.accesspath.data.accessibility.ContributionResult
-import org.s3m4su.accesspath.data.accessibility.Criterion
+import org.s3m4su.accesspath.data.accessibility.MyAnswer
+import org.s3m4su.accesspath.data.accessibility.MySubmission
+import org.s3m4su.accesspath.data.accessibility.SubmissionPhoto
 import org.s3m4su.accesspath.data.api.ContributionApi
+import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.SubmissionApi
+import org.s3m4su.accesspath.data.api.SubmissionRequestDto
+import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.auth.LoginResponse
 import org.s3m4su.accesspath.test.Fixtures
 import org.s3m4su.accesspath.test.TestResets
+import org.s3m4su.accesspath.ui.components.PickedPhoto
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -31,6 +39,22 @@ class ContributeViewModelTest {
         Dispatchers.resetMain()
         TestResets.all()
     }
+
+    private suspend fun loginAs() {
+        AuthRepository.loginOverride = { _, _ -> Result.success(LoginResponse("t", "r", Fixtures.testUser)) }
+        AuthRepository.login("a@b.com", "x")
+    }
+
+    private fun photo(id: Long, slot: String? = "entrada", desc: String? = "Puerta") =
+        SubmissionPhoto(id = id, url = "https://img/$id", contributionId = null, suggestedSlot = slot, description = desc)
+
+    private fun mine() = MySubmission(
+        id = 50,
+        comment = "Comentario previo",
+        createdAt = "2026-09-15T10:00:00Z",
+        answers = listOf(MyAnswer(1, 2, "aseos.existe", 3, "Sí", org.s3m4su.accesspath.data.accessibility.AnswerOutcome.FAVORABLE)),
+        photos = listOf(photo(7), photo(8, slot = "rampa", desc = "Rampa"))
+    )
 
     @Test
     fun `init loads next question`() = runTest {
@@ -50,6 +74,21 @@ class ContributeViewModelTest {
     }
 
     @Test
+    fun `loads my submission when authenticated`() = runTest {
+        loginAs()
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail().copy(mySubmission = mine())) }
+
+        val vm = ContributeViewModel(placeId = 1L)
+        val s = vm.state.value
+        assertEquals("Comentario previo", s.comment)
+        assertEquals("Comentario previo", s.originalComment)
+        assertEquals(1, s.answeredCount)
+        assertEquals(2, s.keptExistingPhotos.size)
+        assertEquals(false, s.loadingSubmission)
+    }
+
+    @Test
     fun `answer sends contribution and stores result`() = runTest {
         val criterion = Fixtures.criterion()
         val question = Fixtures.nextQuestion(criterion = criterion)
@@ -58,8 +97,6 @@ class ContributeViewModelTest {
             criterion = Fixtures.criterionScore(),
             dimension = Fixtures.dimension()
         )
-        // Primera llamada (init): pregunta con criterio. Segunda llamada
-        // (tras guardar): sin preguntas restantes.
         var calls = 0
         ContributionApi.nextQuestionOverride = {
             calls++
@@ -135,69 +172,122 @@ class ContributeViewModelTest {
     }
 
     @Test
-    fun `saveComment trims whitespace and rejects empty`() = runTest {
-        SubmissionApi.saveOverride = { error("should not be called for blank") }
+    fun `addPhoto rejects blank and caps at six`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
         val vm = ContributeViewModel(placeId = 1L)
-        vm.saveComment("   ")
-        assertEquals(false, vm.state.value.commentSaved)
+        vm.addPhoto(PickedPhoto("", 0))
+        assertNotNull(vm.state.value.photoError)
+        assertTrue(vm.state.value.newPhotos.isEmpty())
+
+        repeat(MAX_EXPERIENCE_PHOTOS) { index ->
+            vm.addPhoto(PickedPhoto("YWJj$index", 10))
+        }
+        assertEquals(MAX_EXPERIENCE_PHOTOS, vm.state.value.newPhotos.size)
+        assertFalse(vm.state.value.canAddPhoto)
+        vm.addPhoto(PickedPhoto("extra", 10))
+        assertEquals(MAX_EXPERIENCE_PHOTOS, vm.state.value.newPhotos.size)
+        assertNotNull(vm.state.value.photoError)
+        assertTrue(vm.state.value.newPhotos.all { it.clientId.isNotBlank() })
     }
 
     @Test
-    fun `saveComment success sets commentSaved`() = runTest {
-        SubmissionApi.saveOverride = { Result.success(Unit) }
-        val vm = ContributeViewModel(placeId = 1L)
-        vm.saveComment("  muy buena rampa  ")
-        assertEquals(true, vm.state.value.commentSaved)
-    }
-
-    @Test
-    fun `saveComment failure stores error`() = runTest {
-        SubmissionApi.saveOverride = { Result.failure(RuntimeException("fail")) }
-        val vm = ContributeViewModel(placeId = 1L)
-        vm.saveComment("hola")
-        assertEquals(false, vm.state.value.commentSaved)
-        assertNotNull(vm.state.value.error)
-    }
-
-    @Test
-    fun `savePhoto rejects blank data and sends photo on success`() = runTest {
-        var sentPhotos = -1
+    fun `comment and new photo edits mark changes and publish sends them together`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        var sent: SubmissionRequestDto? = null
         SubmissionApi.saveOverride = { request ->
-            sentPhotos = request.photos?.size ?: 0
+            sent = request
             Result.success(Unit)
         }
         val vm = ContributeViewModel(placeId = 1L)
-        vm.savePhoto("   ")
-        assertEquals(false, vm.state.value.photoSaved)
-        assertEquals(-1, sentPhotos)
+        vm.onCommentChange("  Muy buena rampa  ")
+        vm.addPhoto(PickedPhoto("YWJj", 3))
+        val clientId = vm.state.value.newPhotos.first().clientId
+        vm.updateNewPhotoLabel(clientId, "rampa")
+        vm.updateNewPhotoDescription(clientId, "  Rampa ancha  ")
 
-        vm.savePhoto("YWJj")
-        assertEquals(true, vm.state.value.photoSaved)
-        assertEquals(1, sentPhotos)
+        assertTrue(vm.state.value.hasChanges)
+        vm.publish()
+
+        val req = sent!!
+        assertEquals(1L, req.placeId)
+        assertEquals("Muy buena rampa", req.comment)
+        assertEquals(1, req.photos?.size)
+        assertEquals("YWJj", req.photos!!.first().data)
+        assertEquals(clientId, req.photos!!.first().clientId)
+        assertEquals("rampa", req.photos!!.first().label)
+        assertEquals("Rampa ancha", req.photos!!.first().description)
+        assertNull(req.answers)
+        assertTrue(vm.state.value.published)
+        assertEquals(false, vm.state.value.publishing)
     }
 
     @Test
-    fun `savePhoto failure stores an error`() = runTest {
-        SubmissionApi.saveOverride = { Result.failure(RuntimeException("fail")) }
+    fun `publish without changes shows an error and does not call api`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        SubmissionApi.saveOverride = { error("should not be called") }
         val vm = ContributeViewModel(placeId = 1L)
-        vm.savePhoto("YWJj")
-        assertEquals(false, vm.state.value.photoSaved)
+        vm.publish()
         assertNotNull(vm.state.value.error)
+        assertFalse(vm.state.value.published)
     }
 
     @Test
-    fun `editing comment or photo clears their saved flags`() = runTest {
-        SubmissionApi.saveOverride = { Result.success(Unit) }
+    fun `clearing a published comment sends an empty string`() = runTest {
+        loginAs()
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail().copy(mySubmission = mine())) }
+        var sent: SubmissionRequestDto? = null
+        SubmissionApi.saveOverride = { request ->
+            sent = request
+            Result.success(Unit)
+        }
         val vm = ContributeViewModel(placeId = 1L)
-        vm.saveComment("hola")
-        vm.savePhoto("YWJj")
-        assertTrue(vm.state.value.commentSaved)
-        assertTrue(vm.state.value.photoSaved)
+        vm.clearComment()
+        assertTrue(vm.state.value.commentChanged)
+        vm.publish()
+        assertEquals("", sent?.comment)
+        assertNull(sent?.photos)
+        assertNull(sent?.deletePhotoIds)
+    }
 
-        vm.onCommentEdited()
-        vm.onPhotoEdited()
-        assertEquals(false, vm.state.value.commentSaved)
-        assertEquals(false, vm.state.value.photoSaved)
+    @Test
+    fun `editing and deleting published photos builds updates and delete ids`() = runTest {
+        loginAs()
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail().copy(mySubmission = mine())) }
+        var sent: SubmissionRequestDto? = null
+        SubmissionApi.saveOverride = { request ->
+            sent = request
+            Result.success(Unit)
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.editExistingPhotoDescription(7, "Puerta corredera")
+        vm.editExistingPhotoLabel(7, "entrada")
+        vm.deleteExistingPhoto(8)
+        vm.publish()
+
+        val req = sent!!
+        assertEquals(listOf(7L), req.photoUpdates?.map { it.id })
+        assertEquals("Puerta corredera", req.photoUpdates!!.first().description)
+        assertNull(req.photoUpdates!!.first().label)
+        assertEquals(listOf(8L), req.deletePhotoIds)
+        assertNull(req.comment)
+    }
+
+    @Test
+    fun `publish failure keeps draft and stores error`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        SubmissionApi.saveOverride = { Result.failure(RuntimeException("sin red")) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("hola")
+        vm.addPhoto(PickedPhoto("YWJj", 3))
+        vm.publish()
+
+        assertEquals(false, vm.state.value.publishing)
+        assertEquals(false, vm.state.value.published)
+        assertEquals("sin red", vm.state.value.error)
+        assertEquals(1, vm.state.value.newPhotos.size)
+        assertEquals("hola", vm.state.value.comment)
     }
 
     @Test

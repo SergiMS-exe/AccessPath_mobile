@@ -10,30 +10,106 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.accessibility.AnswerOption
 import org.s3m4su.accesspath.data.accessibility.ContributionResult
+import org.s3m4su.accesspath.data.accessibility.MySubmission
 import org.s3m4su.accesspath.data.accessibility.NextQuestion
+import org.s3m4su.accesspath.data.accessibility.SubmissionPhoto
 import org.s3m4su.accesspath.data.api.ContributionApi
 import org.s3m4su.accesspath.data.api.ContributionRequestDto
 import org.s3m4su.accesspath.data.api.PhotoInputDto
+import org.s3m4su.accesspath.data.api.PhotoUpdateDto
+import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.SubmissionApi
 import org.s3m4su.accesspath.data.api.SubmissionRequestDto
+import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.auth.AuthState
+import org.s3m4su.accesspath.ui.components.PickedPhoto
+import kotlin.random.Random
+
+/** Limites de la experiencia (espejo de los de la web y del backend). */
+const val MAX_EXPERIENCE_PHOTOS = 6
+const val MAX_EXPERIENCE_COMMENT = 2000
+const val MAX_PHOTO_DESCRIPTION = 300
+
+/** Etiquetas de foto admitidas por el servidor, con su texto visible. */
+val PHOTO_LABELS: List<Pair<String, String>> = listOf(
+    "" to "Sin etiqueta",
+    "entrada" to "Entrada",
+    "aseo" to "Aseo",
+    "rampa" to "Rampa",
+    "ascensor" to "Ascensor",
+    "interior" to "Interior",
+    "otra" to "Otra"
+)
+
+/** Foto nueva elegida en el dispositivo, aun sin publicar. */
+data class DraftPhoto(
+    val clientId: String,
+    val base64: String,
+    val sizeBytes: Int,
+    val mimeType: String = "image/jpeg",
+    val label: String = "",
+    val description: String = ""
+)
+
+/** Cambios sobre una foto ya publicada. null = no tocar ese campo. */
+data class ExistingPhotoEdit(
+    val label: String? = null,
+    val description: String? = null
+)
 
 /**
- * Estado del bucle de contribucion: una pregunta a la vez, Deshacer visible
- * tras responder y semaforo en vivo. Sin gamificacion, salida sin culpa.
+ * Estado de "Cuenta tu experiencia": un unico flujo con respuestas,
+ * comentario y fotos. Las respuestas se guardan al responder; el comentario y
+ * las fotos se publican juntos en PUT /submissions.
  */
 data class ContributeUiState(
     val loading: Boolean = true,
+    val loadingSubmission: Boolean = false,
     val saving: Boolean = false,
+    val publishing: Boolean = false,
     // Pregunta actual; criterion == null y !loading => nada util que preguntar.
     val question: NextQuestion? = null,
     // Ultima respuesta guardada (para Deshacer + semaforo en vivo).
     val lastResult: ContributionResult? = null,
     val answeredCount: Int = 0,
     val error: String? = null,
-    // Aportes opcionales: comentario y foto (independientes de las respuestas).
-    val commentSaved: Boolean = false,
-    val photoSaved: Boolean = false
-)
+    val mySubmission: MySubmission? = null,
+    val comment: String = "",
+    val originalComment: String = "",
+    val newPhotos: List<DraftPhoto> = emptyList(),
+    val photoEdits: Map<Long, ExistingPhotoEdit> = emptyMap(),
+    val deletedPhotoIds: Set<Long> = emptySet(),
+    val photoError: String? = null,
+    val published: Boolean = false
+) {
+    val keptExistingPhotos: List<SubmissionPhoto>
+        get() = mySubmission?.photos.orEmpty().filter { it.id !in deletedPhotoIds }
+
+    val photoCount: Int
+        get() = keptExistingPhotos.size + newPhotos.size
+
+    val canAddPhoto: Boolean
+        get() = photoCount < MAX_EXPERIENCE_PHOTOS
+
+    val commentChanged: Boolean
+        get() = comment.trim() != originalComment.trim()
+
+    val hasPhotoChanges: Boolean
+        get() {
+            if (newPhotos.isNotEmpty() || deletedPhotoIds.isNotEmpty()) return true
+            return photoEdits.any { (id, edit) ->
+                val original = mySubmission?.photos?.firstOrNull { it.id == id } ?: return@any false
+                val labelChanged = edit.label != null &&
+                    edit.label != (original.suggestedSlot ?: "")
+                val descriptionChanged = edit.description != null &&
+                    edit.description.trim() != (original.description ?: "").trim()
+                labelChanged || descriptionChanged
+            }
+        }
+
+    val hasChanges: Boolean
+        get() = commentChanged || hasPhotoChanges
+}
 
 class ContributeViewModel(private val placeId: Long) : ViewModel() {
 
@@ -41,9 +117,12 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
     val state: StateFlow<ContributeUiState> = _state.asStateFlow()
 
     private var questionJob: Job? = null
+    private var submissionJob: Job? = null
+    private var commentTouched = false
 
     init {
         loadNextQuestion()
+        loadMySubmission()
     }
 
     /** Pide al backend la siguiente pregunta util (respeta depends_on y perfil). */
@@ -62,6 +141,34 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                             error = "No se pudo cargar la pregunta. Comprueba tu conexión."
                         )
                     }
+                }
+        }
+    }
+
+    /**
+     * Carga la valoracion propia (respuestas, comentario y fotos ya
+     * publicadas) desde la ficha. Si falla no bloquea el flujo: se parte de
+     * cero y se puede publicar igualmente.
+     */
+    private fun loadMySubmission() {
+        if (AuthRepository.state.value !is AuthState.Authenticated) return
+        _state.update { it.copy(loadingSubmission = true) }
+        submissionJob = viewModelScope.launch {
+            PlaceApi.detail(placeId)
+                .onSuccess { detail ->
+                    val mine = detail.mySubmission
+                    _state.update { current ->
+                        current.copy(
+                            loadingSubmission = false,
+                            mySubmission = mine,
+                            comment = if (commentTouched) current.comment else mine?.comment.orEmpty(),
+                            originalComment = mine?.comment.orEmpty(),
+                            answeredCount = maxOf(current.answeredCount, mine?.answers?.size ?: 0)
+                        )
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(loadingSubmission = false) }
                 }
         }
     }
@@ -128,57 +235,187 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
         }
     }
 
-    /** Comentario opcional: guarda el texto en la valoracion del usuario. */
-    fun saveComment(comment: String) {
-        if (_state.value.saving) return
-        val trimmed = comment.trim()
-        if (trimmed.isEmpty()) return
-        _state.update { it.copy(saving = true, error = null) }
-        viewModelScope.launch {
-            SubmissionApi.save(SubmissionRequestDto(placeId = placeId, comment = trimmed))
-                .onSuccess {
-                    _state.update { it.copy(saving = false, commentSaved = true, error = null) }
-                }
-                .onFailure {
-                    _state.update {
-                        it.copy(
-                            saving = false,
-                            error = "No se pudo guardar el comentario."
-                        )
-                    }
-                }
+    // ---------- Comentario ----------
+
+    fun onCommentChange(value: String) {
+        commentTouched = true
+        _state.update {
+            it.copy(
+                comment = value.take(MAX_EXPERIENCE_COMMENT),
+                photoError = null,
+                error = null
+            )
         }
     }
 
-    /** Foto opcional: sube la imagen adjunta a la valoracion del usuario. */
-    fun savePhoto(base64: String) {
-        if (_state.value.saving) return
-        if (base64.isBlank()) return
-        _state.update { it.copy(saving = true, error = null) }
+    /** Borra el comentario publicado: se envia vacio al publicar. */
+    fun clearComment() {
+        onCommentChange("")
+    }
+
+    // ---------- Fotos ----------
+
+    /** Anade una foto nueva si queda cupo (maximo 6 por experiencia). */
+    fun addPhoto(photo: PickedPhoto) {
+        val current = _state.value
+        if (!current.canAddPhoto) {
+            _state.update { it.copy(photoError = "Ya hay $MAX_EXPERIENCE_PHOTOS fotos en esta experiencia.") }
+            return
+        }
+        if (photo.base64.isBlank()) {
+            _state.update { it.copy(photoError = "No se pudo leer la imagen.") }
+            return
+        }
+        val draft = DraftPhoto(
+            clientId = newClientId(),
+            base64 = photo.base64,
+            sizeBytes = photo.sizeBytes,
+            mimeType = photo.mimeType
+        )
+        _state.update {
+            it.copy(
+                newPhotos = it.newPhotos + draft,
+                photoError = null,
+                error = null
+            )
+        }
+    }
+
+    fun removeNewPhoto(clientId: String) {
+        _state.update {
+            it.copy(newPhotos = it.newPhotos.filterNot { p -> p.clientId == clientId })
+        }
+    }
+
+    fun updateNewPhotoLabel(clientId: String, label: String) {
+        _state.update {
+            it.copy(newPhotos = it.newPhotos.map { p ->
+                if (p.clientId == clientId) p.copy(label = label) else p
+            })
+        }
+    }
+
+    fun updateNewPhotoDescription(clientId: String, description: String) {
+        _state.update {
+            it.copy(newPhotos = it.newPhotos.map { p ->
+                if (p.clientId == clientId) {
+                    p.copy(description = description.take(MAX_PHOTO_DESCRIPTION))
+                } else p
+            })
+        }
+    }
+
+    fun editExistingPhotoLabel(photoId: Long, label: String) {
+        _state.update {
+            val edit = it.photoEdits[photoId] ?: ExistingPhotoEdit()
+            it.copy(photoEdits = it.photoEdits + (photoId to edit.copy(label = label)))
+        }
+    }
+
+    fun editExistingPhotoDescription(photoId: Long, description: String) {
+        _state.update {
+            val edit = it.photoEdits[photoId] ?: ExistingPhotoEdit()
+            it.copy(
+                photoEdits = it.photoEdits + (
+                    photoId to edit.copy(description = description.take(MAX_PHOTO_DESCRIPTION))
+                )
+            )
+        }
+    }
+
+    /** Marca una foto ya publicada para borrarla al publicar. */
+    fun deleteExistingPhoto(photoId: Long) {
+        _state.update {
+            it.copy(
+                deletedPhotoIds = it.deletedPhotoIds + photoId,
+                photoEdits = it.photoEdits - photoId
+            )
+        }
+    }
+
+    fun clearPhotoError() = _state.update { it.copy(photoError = null) }
+
+    // ---------- Publicacion ----------
+
+    /**
+     * Publica comentario y fotos en una sola operacion. Solo envia los campos
+     * que cambian: un comentario ausente no se toca y uno vacio lo borra.
+     */
+    fun publish() {
+        val current = _state.value
+        if (current.publishing || current.saving) return
+
+        val commentChanged = current.commentChanged
+        val trimmedComment = current.comment.trim()
+        val photos = current.newPhotos.map { photo ->
+            PhotoInputDto(
+                data = photo.base64,
+                label = photo.label.takeIf { it.isNotBlank() },
+                description = photo.description.trim().takeIf { it.isNotBlank() },
+                clientId = photo.clientId
+            )
+        }.takeIf { it.isNotEmpty() }
+        val photoUpdates = current.photoEdits
+            .filterKeys { id -> id !in current.deletedPhotoIds }
+            .mapNotNull { (id, edit) ->
+                val original = current.mySubmission?.photos?.firstOrNull { it.id == id }
+                    ?: return@mapNotNull null
+                val labelChanged = edit.label != null &&
+                    edit.label != (original.suggestedSlot ?: "")
+                val descriptionChanged = edit.description != null &&
+                    edit.description.trim() != (original.description ?: "").trim()
+                if (!labelChanged && !descriptionChanged) return@mapNotNull null
+                PhotoUpdateDto(
+                    id = id,
+                    label = if (labelChanged) edit.label?.trim().orEmpty() else null,
+                    description = if (descriptionChanged) edit.description?.trim().orEmpty() else null
+                )
+            }
+            .takeIf { it.isNotEmpty() }
+        val deleteIds = current.deletedPhotoIds
+            .filter { id -> current.mySubmission?.photos?.any { it.id == id } == true }
+            .takeIf { it.isNotEmpty() }
+
+        if (!commentChanged && photos == null && photoUpdates == null && deleteIds == null) {
+            _state.update {
+                it.copy(
+                    error = "Añade un comentario, una foto o cambios antes de publicar. " +
+                        "Las respuestas ya se guardan al responder."
+                )
+            }
+            return
+        }
+
+        _state.update { it.copy(publishing = true, error = null, photoError = null) }
         viewModelScope.launch {
             SubmissionApi.save(
                 SubmissionRequestDto(
                     placeId = placeId,
-                    photos = listOf(PhotoInputDto(data = base64))
+                    comment = if (commentChanged) trimmedComment else null,
+                    photos = photos,
+                    photoUpdates = photoUpdates,
+                    deletePhotoIds = deleteIds
                 )
             )
                 .onSuccess {
-                    _state.update { it.copy(saving = false, photoSaved = true, error = null) }
-                }
-                .onFailure {
                     _state.update {
                         it.copy(
-                            saving = false,
-                            error = "No se pudo guardar la foto."
+                            publishing = false,
+                            published = true,
+                            error = null
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update {
+                        it.copy(
+                            publishing = false,
+                            error = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudo publicar. Comprueba tu conexión."
                         )
                     }
                 }
         }
-    }
-
-    /** Si se edita el comentario tras guardarlo, ocultar el estado "guardado". */
-    fun onCommentEdited() {
-        _state.update { if (it.commentSaved) it.copy(commentSaved = false) else it }
     }
 
     /** Limpia el error visible al cambiar de pantalla o reintentar. */
@@ -186,8 +423,6 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
         _state.update { if (it.error != null) it.copy(error = null) else it }
     }
 
-    /** Si se elige otra foto tras guardarla, ocultar el estado "guardada". */
-    fun onPhotoEdited() {
-        _state.update { if (it.photoSaved) it.copy(photoSaved = false, error = null) else it }
-    }
+    private fun newClientId(): String =
+        "exp-$placeId-${Random.nextLong().toULong().toString(16)}-${Random.nextInt(0x10000).toString(16)}"
 }

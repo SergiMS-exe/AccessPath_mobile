@@ -42,6 +42,24 @@ enum class PlaceCategory {
     TRANSPORT,
     OTHER;
 
+    /** Valor que espera el servidor en el parametro `category` de /places. */
+    val apiKey: String
+        get() = when (this) {
+            RESTAURANT -> "restaurant"
+            CAFE -> "cafe"
+            HOTEL -> "hotel"
+            MUSEUM -> "museum"
+            THEATER -> "theater"
+            LIBRARY -> "library"
+            SHOP -> "shop"
+            MALL -> "mall"
+            HOSPITAL -> "hospital"
+            PHARMACY -> "pharmacy"
+            PARK -> "park"
+            TRANSPORT -> "transport"
+            OTHER -> "other"
+        }
+
     fun getDisplayName(): String = when (this) {
         RESTAURANT -> "Restaurante"
         CAFE -> "Cafetería"

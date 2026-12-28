@@ -7,8 +7,11 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.s3m4su.accesspath.data.accessibility.UserProfile
+import org.s3m4su.accesspath.data.api.FitApi
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.ProfileApi
+import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.test.Fixtures
 import org.s3m4su.accesspath.test.TestResets
 import kotlin.test.AfterTest
@@ -114,5 +117,31 @@ class PlaceDetailViewModelTest {
         vm.load(2L)
         assertEquals(second, vm.state.value.detail)
         assertEquals(2, callCount)
+    }
+
+    @Test
+    fun `load con sesion guarda el resultado de apto para mi`() = runTest {
+        AuthRepository.loginOverride = { _, _ ->
+            Result.success(org.s3m4su.accesspath.data.auth.LoginResponse("t", "r", Fixtures.testUser))
+        }
+        AuthRepository.login("a@b.com", "x")
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail()) }
+        ProfileApi.getOverride = { Result.success(UserProfile(needs = listOf("silla"), hasConsent = true)) }
+        FitApi.forPlaceOverride = { id ->
+            Result.success(FitDto(placeId = id, available = true, result = "faltan_datos", label = "Faltan datos"))
+        }
+        val vm = PlaceDetailViewModel()
+        vm.load(1L)
+        assertEquals("faltan_datos", vm.state.value.fit?.result)
+    }
+
+    @Test
+    fun `sin sesion no se pide apto para mi`() = runTest {
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail()) }
+        ProfileApi.getOverride = { Result.success(UserProfile()) }
+        FitApi.forPlaceOverride = { error("no deberia llamarse sin sesion") }
+        val vm = PlaceDetailViewModel()
+        vm.load(1L)
+        assertNull(vm.state.value.fit)
     }
 }

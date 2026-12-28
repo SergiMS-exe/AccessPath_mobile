@@ -75,14 +75,16 @@ import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.accessibility.CriterionScore
 import org.s3m4su.accesspath.data.accessibility.DimensionScore
+import org.s3m4su.accesspath.data.accessibility.MySubmission
 import org.s3m4su.accesspath.data.accessibility.PlaceSubmission
-import org.s3m4su.accesspath.data.auth.AuthRepository
-import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.map.MapViewWithMarkers
 import org.s3m4su.accesspath.map.openInGoogleMaps
+import org.s3m4su.accesspath.ui.components.FitCard
+import org.s3m4su.accesspath.ui.components.GalleryPhoto
 import org.s3m4su.accesspath.ui.components.PhotoGallery
 import org.s3m4su.accesspath.ui.components.PhotoLightbox
-import org.s3m4su.accesspath.ui.components.PhotoPlaceholder
+import org.s3m4su.accesspath.ui.components.RemotePhoto
+import org.s3m4su.accesspath.ui.components.ReportBlockActions
 import org.s3m4su.accesspath.ui.components.SkeletonBlock
 import org.s3m4su.accesspath.ui.components.SkeletonLayout
 import org.s3m4su.accesspath.ui.components.getColor
@@ -102,6 +104,8 @@ fun PlaceDetailScreen(
     onBack: () -> Unit,
     onContribute: (Place, ContributeEntry) -> Unit = { _, _ -> },
     onPlaceUpdated: ((Place) -> Unit)? = null,
+    onOpenProfile: () -> Unit = {},
+    onOpenPriorities: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = AccessPathTheme.colors
@@ -116,7 +120,6 @@ fun PlaceDetailScreen(
 
     var lightboxIndex by remember { mutableStateOf<Int?>(null) }
     var showAccessibilityDialog by remember { mutableStateOf(false) }
-    var showMySubmissionDialog by remember { mutableStateOf(false) }
 
     val detail = state.detail
     // Propaga al padre el estado actualizado (para que el bottom sheet del
@@ -135,24 +138,20 @@ fun PlaceDetailScreen(
     }
     val dimensions = detail?.accessibility?.dimensions ?: place.dimensions
     val galleryPhotos = remember(detail) {
-        detail?.submissions.orEmpty().flatMap { sub -> sub.photos.map { it.url } }
+        detail?.submissions.orEmpty().flatMap { submission ->
+            submission.photos.map { photo ->
+                GalleryPhoto(
+                    url = photo.url,
+                    thumbUrl = photo.thumbUrl,
+                    contentDescription = photo.altText(submission.authorName)
+                )
+            }
+        }
     }
 
-    // Submission del usuario actual en este lugar, si existe. La fuente de
-    // verdad para el flag "tienes submission" es el backend (campo
-    // hasMySubmission en el detalle). Eso evita depender del username del
-    // cliente, que puede divergir (mayusculas, acentos, anonimato, etc.).
-    // Ademas, si el backend dice que hay submission, buscamos la nuestra por
-    // authorName para alimentar el popup (comentario + fotos + fecha).
-    val authState by AuthRepository.state.collectAsState()
-    val currentUsername = (authState as? AuthState.Authenticated)?.user?.username
-    val hasMine = detail?.hasMySubmission == true
-    val mySubmission: PlaceSubmission? = remember(detail, currentUsername, hasMine) {
-        if (!hasMine) null
-        else if (currentUsername.isNullOrBlank()) detail.submissions.firstOrNull()
-        else detail.submissions.firstOrNull { it.authorName == currentUsername }
-            ?: detail.submissions.firstOrNull()
-    }
+    // Valoracion propia entregada por el servidor (my_submission): nunca se
+    // deduce de la lista publica ni por nombre de usuario.
+    val mySubmission: MySubmission? = detail?.mySubmission
 
     // Snackbar para confirmar "Direccion copiada" al tocar la direccion.
     val snackbarHostState = remember { SnackbarHostState() }
@@ -226,6 +225,17 @@ fun PlaceDetailScreen(
                     onOpenDetail = { showAccessibilityDialog = true }
                 )
 
+                // 2b) "Apto para mi": resultado personalizado segun el perfil.
+                state.fit?.let { fit ->
+                    Spacer(modifier = Modifier.height(12.dp))
+                    FitCard(
+                        fit = fit,
+                        onOpenProfile = onOpenProfile,
+                        onOpenPriorities = onOpenPriorities,
+                        onContribute = { onContribute(place, ContributeEntry.Rating) }
+                    )
+                }
+
                 // 3) Descripcion (si existe), tambien en su propia tarjeta.
                 (detail?.description ?: place.description)?.takeIf { it.isNotBlank() }?.let { description ->
                     Spacer(modifier = Modifier.height(12.dp))
@@ -245,13 +255,11 @@ fun PlaceDetailScreen(
                     )
                 }
 
-                // Acciones: si el usuario ya tiene submission propia en este lugar,
-                // se parte en dos botones (continuar valorando + ver/editar mis
-                // contribuciones). Si no, una sola puerta "Quiero valorar".
+                // Acciones: la experiencia es la unica puerta de escritura.
                 if (mySubmission != null) {
                     MyRatingBadge(
                         submission = mySubmission,
-                        onOpen = { showMySubmissionDialog = true }
+                        onOpen = { onContribute(place, ContributeEntry.Rating) }
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
@@ -265,33 +273,11 @@ fun PlaceDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.RateReview,
+                                imageVector = Icons.Default.Edit,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(text = "Continuar valorando", fontWeight = FontWeight.Medium)
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
-                        onClick = { showMySubmissionDialog = true },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Mis contribuciones",
-                                fontWeight = FontWeight.Medium
-                            )
+                            Text(text = "Editar mi experiencia", fontWeight = FontWeight.Medium)
                         }
                     }
                 } else {
@@ -311,7 +297,7 @@ fun PlaceDetailScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
-                            Text(text = "Quiero valorar", fontWeight = FontWeight.Medium)
+                            Text(text = "Cuenta tu experiencia", fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -356,18 +342,26 @@ fun PlaceDetailScreen(
                             SubmissionCard(
                                 submission = submission,
                                 onPhotoClick = { url ->
-                                    val target = galleryPhotos.indexOf(url)
+                                    val target = galleryPhotos.indexOfFirst { it.url == url }
                                     if (target >= 0) lightboxIndex = target
                                 }
                             )
-                            org.s3m4su.accesspath.ui.components.ReportBlockActions(
+                            ReportBlockActions(
                                 submissionId = submission.id,
                                 authorName = submission.authorName,
-                                hasComment = !submission.comment.isNullOrBlank()
+                                hasComment = !submission.comment.isNullOrBlank(),
+                                photos = submission.photos,
+                                onBlocked = { place.id.toLongOrNull()?.let(viewModel::load) }
                             )
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                ReportBlockActions(
+                    placeId = place.id.toLongOrNull(),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
 
                 Spacer(modifier = Modifier.height(32.dp))
             }
@@ -400,16 +394,6 @@ fun PlaceDetailScreen(
         )
     }
 
-    if (showMySubmissionDialog && mySubmission != null) {
-        MySubmissionDialog(
-            submission = mySubmission,
-            onDismiss = { showMySubmissionDialog = false },
-            onContinueRating = {
-                showMySubmissionDialog = false
-                onContribute(place, ContributeEntry.Rating)
-            }
-        )
-    }
 }
 
 /**
@@ -1031,13 +1015,18 @@ private fun SubmissionCard(
             if (submission.photos.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     itemsIndexed(submission.photos) { _, photo ->
+                        val alt = photo.altText(submission.authorName)
                         Box(
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onPhotoClick(photo.url) }
+                                .clickable(onClickLabel = "Ampliar $alt") { onPhotoClick(photo.url) }
                         ) {
-                            PhotoPlaceholder(seed = photo.url, modifier = Modifier.fillMaxSize())
+                            RemotePhoto(
+                                url = photo.displayUrl,
+                                contentDescription = alt,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
                 }
@@ -1206,20 +1195,19 @@ private fun EmptySubmissions(onClick: () -> Unit = {}) {
 
 /**
  * Indicador compacto de "ya has valorado este sitio". Chip + texto resumen
- * (fecha y, si hay, conteo de fotos). Tocable: abre el popup con el detalle
- * de la submission propia. Reemplaza visualmente al antiguo boton "Ver
- * accesibilidad en detalle" como senal de que existe una valoracion previa.
+ * (fecha, respuestas y fotos). Tocable: abre la pantalla unica de experiencia
+ * para editar lo publicado.
  */
 @Composable
 private fun MyRatingBadge(
-    submission: PlaceSubmission,
+    submission: MySubmission,
     onOpen: () -> Unit
 ) {
     val colors = AccessPathTheme.colors
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onOpen() },
+            .clickable(onClickLabel = "Editar mi experiencia") { onOpen() },
         shape = RoundedCornerShape(16.dp),
         color = colors.surface,
         tonalElevation = 1.dp
@@ -1246,11 +1234,11 @@ private fun MyRatingBadge(
                 )
                 val parts = buildList {
                     submission.createdAt?.let { add("publicada el ${it.take(10)}") }
+                    if (submission.answers.isNotEmpty()) {
+                        add("${submission.answers.size} respuesta${if (submission.answers.size == 1) "" else "s"}")
+                    }
                     if (submission.photos.isNotEmpty()) {
-                        add(
-                            "${submission.photos.size} foto" +
-                                if (submission.photos.size == 1) "" else "s"
-                        )
+                        add("${submission.photos.size} foto${if (submission.photos.size == 1) "" else "s"}")
                     }
                     submission.comment?.takeIf { it.isNotBlank() }?.let { add("con comentario") }
                 }
@@ -1263,156 +1251,11 @@ private fun MyRatingBadge(
                 }
             }
             Text(
-                text = "Ver detalle",
+                text = "Editar",
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Medium,
                 color = colors.primary
             )
-        }
-    }
-}
-
-/**
- * Popup con la submission propia del usuario en este lugar. Muestra fecha,
- * comentario (si hay) y conteo de fotos como referencia. La unica accion de
- * escritura es "Continuar valorando" (cierra el popup y navega al bucle de
- * contribucion, que ya soporta deshacer/responder/editar comentario).
- * La edicion concreta de criterios ya respondidos queda en manos del bucle
- * ContributeScreen (que llama a GET /next-question y al deshacer via DELETE),
- * asi no duplicamos flujo aqui.
- */
-@Composable
-private fun MySubmissionDialog(
-    submission: PlaceSubmission,
-    onDismiss: () -> Unit,
-    onContinueRating: () -> Unit
-) {
-    val colors = AccessPathTheme.colors
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.background,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Tus contribuciones",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Cerrar",
-                            tint = colors.iconTint
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // Resumen: cuando se publico, que contiene.
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = colors.surface,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            submission.createdAt?.let { date ->
-                                Text(
-                                    text = "Publicada el ${date.take(10)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = colors.textTertiary
-                                )
-                            }
-                            if (submission.photos.isNotEmpty()) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.PhotoCamera,
-                                        contentDescription = null,
-                                        tint = colors.iconTint,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = submission.photos.size.let {
-                                            "$it foto${if (it == 1) "" else "s"}"
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                            }
-                            submission.comment?.takeIf { it.isNotBlank() }?.let { comment ->
-                                Text(
-                                    text = comment,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = colors.textPrimary
-                                )
-                            } ?: Text(
-                                text = "Sin comentario escrito.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textTertiary
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Para editar o anadir mas respuestas a este sitio, " +
-                            "continua valorando: podras cambiar tu comentario y " +
-                            "deshacer o ampliar tus respuestas a los criterios.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textTertiary
-                    )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Button(
-                        onClick = onContinueRating,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RateReview,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(text = "Continuar valorando", fontWeight = FontWeight.Medium)
-                        }
-                    }
-                }
-            }
         }
     }
 }

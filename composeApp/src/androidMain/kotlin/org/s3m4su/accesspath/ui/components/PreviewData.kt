@@ -137,6 +137,11 @@ internal val previewUserBasic = UserProfile(
     reviewCount = 4
 )
 
-// --- Fotos (seeds del placeholder) -------------------------------------------
+// --- Fotos (galeria) --------------------------------------------------------
 
-internal val previewPhotos = listOf("prev-a", "prev-b", "prev-c", "prev-d")
+internal val previewPhotos = listOf(
+    GalleryPhoto("https://example.com/foto-1.jpg", contentDescription = "Foto de la entrada"),
+    GalleryPhoto("https://example.com/foto-2.jpg", contentDescription = "Foto del aseo"),
+    GalleryPhoto("https://example.com/foto-3.jpg", contentDescription = "Foto de la rampa"),
+    GalleryPhoto("https://example.com/foto-4.jpg", contentDescription = "Foto del interior")
+)
