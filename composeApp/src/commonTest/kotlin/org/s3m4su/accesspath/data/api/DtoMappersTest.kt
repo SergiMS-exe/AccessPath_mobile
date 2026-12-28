@@ -1,5 +1,6 @@
 package org.s3m4su.accesspath.data.api
 
+import org.s3m4su.accesspath.data.accessibility.AnswerOutcome
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.accessibility.Confidence
 import org.s3m4su.accesspath.data.accessibility.CriterionScore
@@ -239,5 +240,29 @@ class DtoMappersTest {
         )
         assertEquals(true, dtoTrue.toDomain().hasMySubmission)
         assertEquals(false, dtoFalse.toDomain().hasMySubmission)
+    }
+}
+class AnswerOutcomeMappingTest {
+    @kotlin.test.Test
+    fun `usa el resultado del servidor aunque exists sea false`() {
+        val o = AnswerOptionDto(63, 9, "Todo a un mismo nivel", existsValue = false, outcome = "favorable").toDomain()
+        kotlin.test.assertEquals(AnswerOutcome.FAVORABLE, o.outcome)
+    }
+
+    @kotlin.test.Test
+    fun `servidor antiguo sin outcome aplica la regla general`() {
+        fun f(e: Boolean?, q: Int?, u: Boolean = false) =
+            AnswerOptionDto(1, 1, "x", existsValue = e, qualityValue = q, isUnsure = u).toDomain().outcome
+        kotlin.test.assertEquals(AnswerOutcome.FAVORABLE, f(true, null))
+        kotlin.test.assertEquals(AnswerOutcome.PARCIAL, f(true, 3))
+        kotlin.test.assertEquals(AnswerOutcome.DESFAVORABLE, f(true, 1))
+        kotlin.test.assertEquals(AnswerOutcome.DESFAVORABLE, f(false, null))
+        kotlin.test.assertEquals(AnswerOutcome.SIN_DATO, f(null, null, true))
+    }
+
+    @kotlin.test.Test
+    fun `los recuentos por resultado son opcionales`() {
+        val c = CriterionScoreDto(criterionId = 1, key = "k", prompt = "p").toDomain()
+        kotlin.test.assertEquals(0, c.nFavorable)
     }
 }

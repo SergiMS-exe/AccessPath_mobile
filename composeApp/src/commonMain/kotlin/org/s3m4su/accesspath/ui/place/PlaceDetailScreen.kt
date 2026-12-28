@@ -360,6 +360,11 @@ fun PlaceDetailScreen(
                                     if (target >= 0) lightboxIndex = target
                                 }
                             )
+                            org.s3m4su.accesspath.ui.components.ReportBlockActions(
+                                submissionId = submission.id,
+                                authorName = submission.authorName,
+                                hasComment = !submission.comment.isNullOrBlank()
+                            )
                         }
                     }
                 }

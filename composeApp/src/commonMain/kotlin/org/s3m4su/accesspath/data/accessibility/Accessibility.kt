@@ -53,7 +53,12 @@ data class CriterionScore(
     val nNo: Int,
     val nUnsure: Int,
     val qualityP50: Double?,
-    val confidence: Confidence
+    val confidence: Confidence,
+    // Recuentos por resultado (respuestas definidas). Opcionales: un servidor
+    // antiguo no los envia.
+    val nFavorable: Int = 0,
+    val nParcial: Int = 0,
+    val nDesfavorable: Int = 0
 )
 
 /** Rollup (NO media) de una dimension y su desglose criterio a criterio. */
@@ -83,8 +88,34 @@ data class AnswerOption(
     val label: String,
     val existsValue: Boolean?,
     val qualityValue: Int?,
-    val isUnsure: Boolean
+    val isUnsure: Boolean,
+    // favorable | parcial | desfavorable | sin_dato. El color NO se deduce de
+    // existsValue: "Todo a un mismo nivel" es exists=false y favorable.
+    val outcome: AnswerOutcome = AnswerOutcome.fromLegacy(existsValue, qualityValue, isUnsure)
 )
+
+enum class AnswerOutcome {
+    FAVORABLE, PARCIAL, DESFAVORABLE, SIN_DATO;
+
+    companion object {
+        fun fromApi(raw: String?): AnswerOutcome? = when (raw) {
+            "favorable" -> FAVORABLE
+            "parcial" -> PARCIAL
+            "desfavorable" -> DESFAVORABLE
+            "sin_dato" -> SIN_DATO
+            else -> null
+        }
+
+        /** Regla general para servidores antiguos que no envian el resultado. */
+        fun fromLegacy(exists: Boolean?, quality: Int?, unsure: Boolean): AnswerOutcome = when {
+            unsure || exists == null -> SIN_DATO
+            !exists -> DESFAVORABLE
+            quality == null || quality >= 4 -> FAVORABLE
+            quality >= 2 -> PARCIAL
+            else -> DESFAVORABLE
+        }
+    }
+}
 
 /** Criterio del formulario (una pregunta). */
 data class Criterion(
@@ -114,7 +145,47 @@ data class SubmissionPhoto(
     val id: Long,
     val url: String,
     val contributionId: Long?,
-    val suggestedSlot: String?
+    val suggestedSlot: String?,
+    // Campos nuevos y opcionales (servidores/clientes antiguos no los tienen).
+    val thumbUrl: String? = null,
+    val description: String? = null,
+    val createdAt: String? = null
+) {
+    /** Miniatura si existe; las fotos antiguas se ven con la imagen completa. */
+    val displayUrl: String get() = thumbUrl ?: url
+
+    /** Texto alternativo: la descripcion del autor o uno generico. */
+    fun altText(author: String): String {
+        description?.takeIf { it.isNotBlank() }?.let { return it }
+        val what = when (suggestedSlot) {
+            "entrada" -> "de la entrada"
+            "aseo" -> "del aseo"
+            "rampa" -> "de la rampa"
+            "ascensor" -> "del ascensor"
+            "interior" -> "del interior"
+            else -> "del lugar"
+        }
+        return "Foto $what, de $author"
+    }
+}
+
+/** Respuesta propia del usuario en un lugar. */
+data class MyAnswer(
+    val contributionId: Long,
+    val criterionId: Long,
+    val criterionKey: String,
+    val answerOptionId: Long,
+    val label: String,
+    val outcome: AnswerOutcome
+)
+
+/** Valoracion del usuario autenticado (la entrega el servidor por user_id). */
+data class MySubmission(
+    val id: Long,
+    val comment: String?,
+    val createdAt: String?,
+    val answers: List<MyAnswer>,
+    val photos: List<SubmissionPhoto>
 )
 
 /** Comentario + fotos de un usuario sobre un lugar ("que cuenta la gente"). */
@@ -140,7 +211,10 @@ data class PlaceDetail(
     // calcula el backend (no el cliente) para evitar race conditions: no es
     // fiable filtrar submissions por authorName porque el backend puede
     // ofuscar el username real (anonimato, normalizacion, etc.).
-    val hasMySubmission: Boolean = false
+    val hasMySubmission: Boolean = false,
+    // Valoracion propia (respuestas, comentario y fotos). Nunca se deduce de la
+    // lista publica ni por nombre de usuario.
+    val mySubmission: MySubmission? = null
 )
 
 /** Una dimension del catalogo con sus criterios (GET /dimensions). */

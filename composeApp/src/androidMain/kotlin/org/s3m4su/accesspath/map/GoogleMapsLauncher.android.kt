@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 
-private var mapsContext: Context? = null
+internal var mapsContext: Context? = null
 
 /** Inicializa el contexto usado para abrir Google Maps desde MainActivity. */
 fun initGoogleMapsLauncher(context: Context) {

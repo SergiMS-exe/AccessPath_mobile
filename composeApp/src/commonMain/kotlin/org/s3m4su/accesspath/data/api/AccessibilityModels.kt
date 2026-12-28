@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.accessibility.AnswerOption
+import org.s3m4su.accesspath.data.accessibility.AnswerOutcome
 import org.s3m4su.accesspath.data.accessibility.Confidence
 import org.s3m4su.accesspath.data.accessibility.Criterion
 import org.s3m4su.accesspath.data.accessibility.CriterionScore
@@ -42,6 +43,9 @@ data class CriterionScoreDto(
     @SerialName("n_no") val nNo: Int = 0,
     @SerialName("n_unsure") val nUnsure: Int = 0,
     @SerialName("quality_p50") val qualityP50: Double? = null,
+    @SerialName("n_favorable") val nFavorable: Int = 0,
+    @SerialName("n_parcial") val nParcial: Int = 0,
+    @SerialName("n_desfavorable") val nDesfavorable: Int = 0,
     val confidence: ConfidenceDto = ConfidenceDto()
 )
 
@@ -79,7 +83,10 @@ fun CriterionScoreDto.toDomain() = CriterionScore(
     nNo = nNo,
     nUnsure = nUnsure,
     qualityP50 = qualityP50,
-    confidence = confidence.toDomain()
+    confidence = confidence.toDomain(),
+    nFavorable = nFavorable,
+    nParcial = nParcial,
+    nDesfavorable = nDesfavorable
 )
 
 fun DimensionScoreDto.toDomain() = DimensionScore(
@@ -114,7 +121,8 @@ data class AnswerOptionDto(
     val label: String,
     @SerialName("exists_value") val existsValue: Boolean? = null,
     @SerialName("quality_value") val qualityValue: Int? = null,
-    @SerialName("is_unsure") val isUnsure: Boolean = false
+    @SerialName("is_unsure") val isUnsure: Boolean = false,
+    val outcome: String? = null
 )
 
 @Serializable
@@ -144,7 +152,10 @@ data class NextQuestionDto(
     val options: List<AnswerOptionDto> = emptyList()
 )
 
-fun AnswerOptionDto.toDomain() = AnswerOption(id, criterionId, label, existsValue, qualityValue, isUnsure)
+fun AnswerOptionDto.toDomain() = AnswerOption(
+    id, criterionId, label, existsValue, qualityValue, isUnsure,
+    outcome = AnswerOutcome.fromApi(outcome) ?: AnswerOutcome.fromLegacy(existsValue, qualityValue, isUnsure)
+)
 
 fun CriterionDto.toDomain() = Criterion(id, dimensionId, key, prompt, isBlocking, isStarter)
 
@@ -194,7 +205,10 @@ data class PhotoDto(
     val id: Long,
     val url: String,
     @SerialName("contribution_id") val contributionId: Long? = null,
-    @SerialName("suggested_slot") val suggestedSlot: String? = null
+    @SerialName("suggested_slot") val suggestedSlot: String? = null,
+    @SerialName("thumb_url") val thumbUrl: String? = null,
+    val description: String? = null,
+    @SerialName("created_at") val createdAt: String? = null
 )
 
 @Serializable
@@ -202,7 +216,27 @@ data class SubmissionDto(
     val id: Long,
     val comment: String? = null,
     val username: String? = null,
+    @SerialName("user_id") val userId: Long? = null,
     @SerialName("created_at") val createdAt: String? = null,
+    val photos: List<PhotoDto> = emptyList()
+)
+
+@Serializable
+data class MyAnswerDto(
+    @SerialName("contribution_id") val contributionId: Long,
+    @SerialName("criterion_id") val criterionId: Long,
+    @SerialName("criterion_key") val criterionKey: String,
+    @SerialName("answer_option_id") val answerOptionId: Long,
+    val label: String = "",
+    val outcome: String? = null
+)
+
+@Serializable
+data class MySubmissionDto(
+    val id: Long,
+    val comment: String? = null,
+    @SerialName("created_at") val createdAt: String? = null,
+    val answers: List<MyAnswerDto> = emptyList(),
     val photos: List<PhotoDto> = emptyList()
 )
 
@@ -210,17 +244,58 @@ data class SubmissionDto(
 data class PhotoInputDto(
     val data: String,
     @SerialName("contribution_id") val contributionId: Long? = null,
-    @SerialName("suggested_slot") val suggestedSlot: String? = null
+    @SerialName("suggested_slot") val suggestedSlot: String? = null,
+    // entrada | aseo | rampa | ascensor | interior | otra
+    val label: String? = null,
+    val description: String? = null,
+    // Identificador del cliente: un reintento no duplica la foto.
+    @SerialName("client_id") val clientId: String? = null
 )
 
+@Serializable
+data class AnswerInputDto(
+    @SerialName("criterion_id") val criterionId: Long,
+    @SerialName("answer_option_id") val answerOptionId: Long
+)
+
+@Serializable
+data class PhotoUpdateDto(
+    val id: Long,
+    val label: String? = null,
+    val description: String? = null
+)
+
+/**
+ * PUT /submissions en una sola operacion. Los campos null NO se envian: un
+ * `comment` ausente no cambia el comentario y uno vacio ("") lo borra.
+ */
 @Serializable
 data class SubmissionRequestDto(
     @SerialName("place_id") val placeId: Long,
     val comment: String? = null,
-    val photos: List<PhotoInputDto>? = null
+    val photos: List<PhotoInputDto>? = null,
+    val answers: List<AnswerInputDto>? = null,
+    @SerialName("photo_updates") val photoUpdates: List<PhotoUpdateDto>? = null,
+    @SerialName("delete_photo_ids") val deletePhotoIds: List<Long>? = null
 )
 
-fun PhotoDto.toDomain() = SubmissionPhoto(id, url, contributionId, suggestedSlot)
+fun PhotoDto.toDomain() = SubmissionPhoto(
+    id = id, url = url, contributionId = contributionId, suggestedSlot = suggestedSlot,
+    thumbUrl = thumbUrl, description = description, createdAt = createdAt
+)
+
+fun MySubmissionDto.toDomain() = org.s3m4su.accesspath.data.accessibility.MySubmission(
+    id = id,
+    comment = comment,
+    createdAt = createdAt,
+    answers = answers.map {
+        org.s3m4su.accesspath.data.accessibility.MyAnswer(
+            it.contributionId, it.criterionId, it.criterionKey, it.answerOptionId, it.label,
+            AnswerOutcome.fromApi(it.outcome) ?: AnswerOutcome.SIN_DATO
+        )
+    },
+    photos = photos.map { it.toDomain() }
+)
 
 fun SubmissionDto.toDomain() = PlaceSubmission(
     id = id,
@@ -246,7 +321,8 @@ data class PlaceDetailDto(
     val submissions: List<SubmissionDto> = emptyList(),
     // True si el usuario autenticado ya tiene submission en este lugar. Por
     // defecto false para tolerar backends que aun no devuelven este campo.
-    @SerialName("has_my_submission") val hasMySubmission: Boolean = false
+    @SerialName("has_my_submission") val hasMySubmission: Boolean = false,
+    @SerialName("my_submission") val mySubmission: MySubmissionDto? = null
 )
 
 @Serializable
@@ -271,7 +347,8 @@ fun PlaceDetailDto.toDomain() = PlaceDetail(
     description = description,
     accessibility = accessibility.toDomain(),
     submissions = submissions.map { it.toDomain() },
-    hasMySubmission = hasMySubmission
+    hasMySubmission = hasMySubmission,
+    mySubmission = mySubmission?.toDomain()
 )
 
 fun PlaceMapItemDto.toDomain() = org.s3m4su.accesspath.data.Place(
@@ -300,7 +377,9 @@ data class ProfileDto(
 @Serializable
 data class ProfileRequestDto(
     val needs: List<String>,
-    val consent: Boolean
+    val consent: Boolean,
+    /** Version del texto informativo que vio la persona al consentir. */
+    @SerialName("consent_version") val consentVersion: String? = null
 )
 
 fun ProfileDto.toDomain() = org.s3m4su.accesspath.data.accessibility.UserProfile(
