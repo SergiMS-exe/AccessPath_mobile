@@ -8,7 +8,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.api.FitApi
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
+import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.test.Fixtures
 import org.s3m4su.accesspath.test.TestResets
 import kotlin.test.AfterTest
@@ -206,5 +209,19 @@ class SavedPlacesViewModelTest {
             assertEquals(emptyList<Place>(), awaitItem().places)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `load enriquece con apto para mi cuando hay sesion`() = runTest {
+        AuthRepository.loginOverride = { _, _ ->
+            Result.success(org.s3m4su.accesspath.data.auth.LoginResponse("t", "r", Fixtures.testUser))
+        }
+        AuthRepository.login("a@b.com", "x")
+        PlaceApi.savedPlacesOverride = { Result.success(listOf(Fixtures.place(id = "3"))) }
+        FitApi.forPlacesOverride = { ids ->
+            Result.success(ids.map { FitDto(placeId = it, available = true, result = "con_reservas", label = "Con reservas") })
+        }
+        val vm = SavedPlacesViewModel()
+        assertEquals("con_reservas", vm.state.value.fitByPlaceId[3L]?.result)
     }
 }

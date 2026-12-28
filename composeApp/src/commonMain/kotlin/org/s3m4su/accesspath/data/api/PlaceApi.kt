@@ -44,6 +44,9 @@ object PlaceApi {
 
     @Volatile internal var searchOverride: (suspend (String, String) -> Result<List<AutocompleteItemDto>>)? = null
     @Volatile internal var mapPinsOverride: (suspend (Double, Double, Double, Double) -> Result<List<Place>>)? = null
+    // Override adicional que permite comprobar los filtros enviados al mapa.
+    @Volatile internal var mapPinsWithFiltersOverride:
+        (suspend (Double, Double, Double, Double, PlaceFilters) -> Result<List<Place>>)? = null
     @Volatile internal var detailOverride: (suspend (Long) -> Result<PlaceDetail>)? = null
     @Volatile internal var importFromCatalogOverride: (suspend (String, String, Long?) -> Result<PlaceDto>)? = null
     @Volatile internal var resolveLinkOverride: (suspend (String) -> Result<ResolvedLinkDto>)? = null
@@ -54,6 +57,9 @@ object PlaceApi {
     // Override para tests de paginacion (lat, lng, radio, limit, offset).
     @Volatile internal var nearbyPageOverride:
         (suspend (Double, Double, Double, Int, Int) -> Result<List<NearbyPlace>>)? = null
+    // Override adicional que permite comprobar los filtros de la paginacion.
+    @Volatile internal var nearbyPageWithFiltersOverride:
+        (suspend (Double, Double, Double, Int, Int, PlaceFilters) -> Result<List<NearbyPlace>>)? = null
 
     suspend fun search(
         query: String,
@@ -75,15 +81,20 @@ object PlaceApi {
         maxLat: Double,
         minLng: Double,
         maxLng: Double,
-        client: HttpClient = httpClient
+        client: HttpClient = httpClient,
+        filters: PlaceFilters = PlaceFilters.None
     ): Result<List<Place>> {
         mapPinsOverride?.let { return it(minLat, maxLat, minLng, maxLng) }
+        mapPinsWithFiltersOverride?.let {
+            return it(minLat, maxLat, minLng, maxLng, filters)
+        }
         return apiCatching {
             client.get("$API_BASE_URL/api/v1/places/map") {
                 parameter("min_lat", minLat)
                 parameter("max_lat", maxLat)
                 parameter("min_lng", minLng)
                 parameter("max_lng", maxLng)
+                filters.applyTo(this)
             }.body<ApiResponse<List<PlaceMapItemDto>>>().data.orEmpty()
                 .map { it.toDomain() }
         }
@@ -201,9 +212,13 @@ object PlaceApi {
         radiusKm: Double = 5.0,
         limit: Int = NEARBY_PAGE_SIZE,
         offset: Int = 0,
-        client: HttpClient = httpClient
+        client: HttpClient = httpClient,
+        filters: PlaceFilters = PlaceFilters.None
     ): Result<List<NearbyPlace>> {
         nearbyOverride?.let { return it(latitude, longitude, radiusKm) }
+        nearbyPageWithFiltersOverride?.let {
+            return it(latitude, longitude, radiusKm, limit, offset, filters)
+        }
         nearbyPageOverride?.let { return it(latitude, longitude, radiusKm, limit, offset) }
         return apiCatching {
             client.get("$API_BASE_URL/api/v1/places/nearby") {
@@ -212,6 +227,7 @@ object PlaceApi {
                 parameter("radius", radiusKm)
                 parameter("limit", limit)
                 parameter("offset", offset)
+                filters.applyTo(this)
             }.body<ApiResponse<List<NearbyPlaceDto>>>().data.orEmpty()
                 .map { it.toDomain() }
         }

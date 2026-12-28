@@ -36,7 +36,8 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
-    onDrawerItemSelected: (DrawerMenuItem) -> Unit = {}
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit = {},
+    onOpenPriorities: (() -> Unit)? = null
 ) {
     val colors = AccessPathTheme.colors
 
@@ -75,7 +76,7 @@ fun ProfileScreen(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp)
                 ) {
-                    AccessibilityProfileContent()
+                    AccessibilityProfileContent(onOpenPriorities = onOpenPriorities)
                     Spacer(modifier = Modifier.height(32.dp))
                 }
             }

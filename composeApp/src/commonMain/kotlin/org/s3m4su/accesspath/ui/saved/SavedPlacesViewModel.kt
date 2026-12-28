@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.api.FitApi
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
+import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.auth.AuthState
 
 /**
  * Estado de la pantalla de sitios guardados (favoritos).
@@ -20,7 +24,9 @@ import org.s3m4su.accesspath.data.api.PlaceApi
 data class SavedPlacesUiState(
     val loading: Boolean = true,
     val places: List<Place> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    /** Resultado de "Apto para mi" por id de lugar. */
+    val fitByPlaceId: Map<Long, FitDto> = emptyMap()
 )
 
 /**
@@ -57,6 +63,7 @@ class SavedPlacesViewModel(
             fetchSavedPlaces()
                 .onSuccess { places ->
                     _state.update { it.copy(loading = false, places = places, error = null) }
+                    loadFit(places)
                 }
                 .onFailure { e ->
                     _state.update {
@@ -67,6 +74,18 @@ class SavedPlacesViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    private suspend fun loadFit(places: List<Place>) {
+        if (AuthRepository.state.value !is AuthState.Authenticated) return
+        val ids = places.mapNotNull { it.id.toLongOrNull() }
+        if (ids.isEmpty()) return
+        FitApi.forPlaces(ids).onSuccess { fits ->
+            val byId = fits.mapNotNull { fit -> fit.placeId?.let { it to fit } }.toMap()
+            if (byId.isNotEmpty()) {
+                _state.update { it.copy(fitByPlaceId = byId) }
+            }
         }
     }
 

@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.s3m4su.accesspath.data.api.AccountApi
+import org.s3m4su.accesspath.data.api.BlockedUserDto
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.data.auth.LoginResponse
@@ -30,9 +31,7 @@ class AccountViewModelTest {
 
     @AfterTest fun teardown() {
         Dispatchers.resetMain()
-        AccountApi.deleteOverride = null
-        AccountApi.exportOverride = null
-        AuthRepository.reset(FakeSettings())
+        org.s3m4su.accesspath.test.TestResets.all()
     }
 
     private suspend fun loginAs() {
@@ -92,5 +91,36 @@ class AccountViewModelTest {
         assertEquals("Las contraseñas nuevas no coinciden", vm.state.value.error)
         vm.changePassword("", "una-clave-larga", "una-clave-larga")
         assertEquals("Escribe tu contraseña actual", vm.state.value.error)
+    }
+
+    @Test
+    fun `blocked users load and unblock removes the user`() = runTest {
+        AccountApi.listBlocksOverride = {
+            Result.success(listOf(BlockedUserDto(userId = 5, username = "marta", createdAt = "2026-09-01T10:00:00Z")))
+        }
+        var unblocked: Long? = null
+        AccountApi.unblockOverride = { id ->
+            unblocked = id
+            Result.success(Unit)
+        }
+        val vm = AccountViewModel()
+        vm.loadBlocked()
+        assertEquals(1, vm.state.value.blockedUsers.size)
+        assertEquals("marta", vm.state.value.blockedUsers.first().username)
+
+        vm.unblock(5)
+        assertEquals(5L, unblocked)
+        assertTrue(vm.state.value.blockedUsers.isEmpty())
+        assertEquals("Usuario desbloqueado.", vm.state.value.message)
+    }
+
+    @Test
+    fun `blocked users failure keeps the previous list and shows an error`() = runTest {
+        AccountApi.listBlocksOverride = { Result.failure(RuntimeException("sin red")) }
+        val vm = AccountViewModel()
+        vm.loadBlocked()
+        assertEquals("sin red", vm.state.value.error)
+        assertTrue(vm.state.value.blockedUsers.isEmpty())
+        assertEquals(false, vm.state.value.blockedLoading)
     }
 }

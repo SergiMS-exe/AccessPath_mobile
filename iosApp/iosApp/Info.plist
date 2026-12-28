@@ -6,6 +6,10 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>es</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>es</string>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>AccessPath usa tu ubicación, solo mientras la app está abierta, para mostrarte los sitios accesibles cercanos y calcular distancias. No se guarda ni se comparte.</string>
 </dict>

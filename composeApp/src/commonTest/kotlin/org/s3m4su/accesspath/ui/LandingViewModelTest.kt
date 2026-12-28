@@ -307,4 +307,36 @@ class LandingViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun `server filters reload map and are sent to the api`() = runTest {
+        val calls = mutableListOf<org.s3m4su.accesspath.data.api.PlaceFilters>()
+        PlaceApi.mapPinsWithFiltersOverride = { _, _, _, _, filters ->
+            calls += filters
+            Result.success(emptyList())
+        }
+        val vm = LandingViewModel()
+        val bounds = MapBounds(0.0, 1.0, 0.0, 1.0)
+        vm.onCameraIdle(bounds)
+        vm.loadArea(bounds)
+        assertEquals(1, calls.size)
+        assertEquals(emptySet(), calls.last().criteria)
+
+        vm.onCriterionToggle("acceso.entrada")
+        assertEquals(2, calls.size)
+        assertEquals(setOf("acceso.entrada"), calls.last().criteria)
+
+        vm.onIncludePartialChange(true)
+        vm.onConfirmedOnlyChange(true)
+        vm.onCategoriesChange(setOf(PlaceCategory.CAFE))
+        val last = calls.last()
+        assertEquals(true, last.includePartial)
+        assertEquals(true, last.confirmedOnly)
+        assertEquals(setOf("cafe"), last.categories)
+
+        vm.onClearFilters()
+        assertEquals(emptySet(), calls.last().criteria)
+        assertEquals(emptySet(), calls.last().categories)
+        assertEquals(false, calls.last().confirmedOnly)
+    }
 }

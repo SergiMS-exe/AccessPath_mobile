@@ -225,6 +225,9 @@ fun LandingScreen(
                     filter = state.filter,
                     onCategoriesChange = { viewModel.onCategoriesChange(it) },
                     onStatesChange = { viewModel.onStatesChange(it) },
+                    onCriterionToggle = { viewModel.onCriterionToggle(it) },
+                    onIncludePartialChange = { viewModel.onIncludePartialChange(it) },
+                    onConfirmedOnlyChange = { viewModel.onConfirmedOnlyChange(it) },
                     onClearFilters = { viewModel.onClearFilters() },
                     places = state.places,
                     onActiveChange = { viewModel.onSearchActiveChange(it) },
@@ -394,6 +397,7 @@ fun LandingScreen(
                 if (place != null) {
                     PlaceBottomSheet(
                         place = place,
+                        fit = state.fitByPlaceId[place.id.toLongOrNull()],
                         isSaved = state.savedPlaceIds.contains(place.id),
                         onToggleSaved = { viewModel.toggleSavedPlace(place) },
                         onDismiss = { onSelectedPlaceChange(null) },

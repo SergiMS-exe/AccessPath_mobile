@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.api.AccountApi
+import org.s3m4su.accesspath.data.api.BlockedUserDto
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.ui.auth.MIN_PASSWORD_LENGTH
 
@@ -17,7 +18,10 @@ data class AccountUiState(
     val message: String? = null,
     val error: String? = null,
     /** JSON listo para compartir tras pedir la exportacion. */
-    val exportReady: String? = null
+    val exportReady: String? = null,
+    val blockedUsers: List<BlockedUserDto> = emptyList(),
+    val blockedLoading: Boolean = false,
+    val unblockingIds: Set<Long> = emptySet()
 )
 
 class AccountViewModel : ViewModel() {
@@ -26,6 +30,62 @@ class AccountViewModel : ViewModel() {
     val state: StateFlow<AccountUiState> = _state.asStateFlow()
 
     fun clearMessages() = _state.update { it.copy(message = null, error = null) }
+
+    /** Carga la lista de usuarios bloqueados (GET /me/blocks). */
+    fun loadBlocked() {
+        if (_state.value.blockedLoading) return
+        _state.update { it.copy(blockedLoading = true, error = null, message = null) }
+        viewModelScope.launch {
+            AccountApi.listBlocks().fold(
+                onSuccess = { users ->
+                    _state.update { it.copy(blockedLoading = false, blockedUsers = users) }
+                },
+                onFailure = { err ->
+                    _state.update {
+                        it.copy(
+                            blockedLoading = false,
+                            error = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudieron cargar los usuarios bloqueados."
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    /** Desbloquea a un usuario y lo quita de la lista al confirmar. */
+    fun unblock(userId: Long) {
+        if (userId in _state.value.unblockingIds) return
+        _state.update {
+            it.copy(
+                unblockingIds = it.unblockingIds + userId,
+                error = null,
+                message = null
+            )
+        }
+        viewModelScope.launch {
+            AccountApi.unblock(userId).fold(
+                onSuccess = {
+                    _state.update { current ->
+                        current.copy(
+                            unblockingIds = current.unblockingIds - userId,
+                            blockedUsers = current.blockedUsers.filterNot { it.userId == userId },
+                            message = "Usuario desbloqueado."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update {
+                        it.copy(
+                            unblockingIds = it.unblockingIds - userId,
+                            error = err.message?.takeIf { msg -> msg.isNotBlank() }
+                                ?: "No se pudo desbloquear al usuario."
+                        )
+                    }
+                }
+            )
+        }
+    }
 
     fun consumeExport() = _state.update { it.copy(exportReady = null) }
 

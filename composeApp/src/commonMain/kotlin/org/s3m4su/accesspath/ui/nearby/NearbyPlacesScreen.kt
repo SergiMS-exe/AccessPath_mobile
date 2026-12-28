@@ -66,9 +66,10 @@ fun NearbyPlacesScreen(
     var filter by remember { mutableStateOf(PlaceFilter()) }
     var addedPlaces by remember { mutableStateOf<List<Place>>(emptyList()) }
     val listState = rememberLazyListState()
+    val serverFilters = remember(filter) { filter.toServerFilters() }
 
-    LaunchedEffect(center.latitude, center.longitude, radiusKm) {
-        viewModel.load(center.latitude, center.longitude, radiusKm)
+    LaunchedEffect(center.latitude, center.longitude, radiusKm, serverFilters) {
+        viewModel.load(center.latitude, center.longitude, radiusKm, serverFilters)
     }
 
     val distances = remember(state.places) {
@@ -102,11 +103,22 @@ fun NearbyPlacesScreen(
                     filter = filter,
                     onCategoriesChange = { filter = filter.copy(categories = it) },
                     onStatesChange = { filter = filter.copy(states = it) },
+                    onCriterionToggle = { token ->
+                        val next = filter.criteria.toMutableSet().apply {
+                            if (token in this) remove(token) else add(token)
+                        }
+                        filter = filter.copy(criteria = next)
+                    },
+                    onIncludePartialChange = { filter = filter.copy(includePartial = it) },
+                    onConfirmedOnlyChange = { filter = filter.copy(confirmedOnly = it) },
                     onClearFilters = {
                         filter = filter.copy(
                             query = "",
                             categories = emptySet(),
-                            states = emptySet()
+                            states = emptySet(),
+                            criteria = emptySet(),
+                            includePartial = false,
+                            confirmedOnly = false
                         )
                     },
                     places = allPlaces,
@@ -147,6 +159,7 @@ fun NearbyPlacesScreen(
                         "En cuanto alguien valore un sitio de esta zona aparecera aqui. " +
                             "Tambien puedes anadir tu propia valoracion desde la ficha del sitio."
                     },
+                    fitForPlace = { place -> state.fitByPlaceId[place.id.toLongOrNull()] },
                     trailing = { place ->
                         distances[place.id]?.let { distanceKm ->
                             Text(

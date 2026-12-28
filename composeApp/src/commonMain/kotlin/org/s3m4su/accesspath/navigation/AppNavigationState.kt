@@ -149,6 +149,7 @@ private fun AppScreen.toNavSnapshot(): NavScreenSnapshot = when (this) {
     AppScreen.Auth -> NavScreenSnapshot("auth")
     AppScreen.Landing -> NavScreenSnapshot("landing")
     AppScreen.Profile -> NavScreenSnapshot("profile")
+    AppScreen.Priorities -> NavScreenSnapshot("priorities")
     AppScreen.Settings -> NavScreenSnapshot("settings")
     AppScreen.SavedPlaces -> NavScreenSnapshot("saved")
     is AppScreen.NearbyPlaces -> NavScreenSnapshot(
@@ -168,6 +169,7 @@ private fun NavScreenSnapshot.toAppScreen(): AppScreen? = when (kind) {
     "auth" -> AppScreen.Auth
     "landing" -> AppScreen.Landing
     "profile" -> AppScreen.Profile
+    "priorities" -> AppScreen.Priorities
     "settings" -> AppScreen.Settings
     "saved" -> AppScreen.SavedPlaces
     "nearby" -> if (lat != null && lng != null) {

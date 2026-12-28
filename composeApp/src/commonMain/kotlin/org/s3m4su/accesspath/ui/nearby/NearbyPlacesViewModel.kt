@@ -9,8 +9,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.NearbyPlace
+import org.s3m4su.accesspath.data.api.FitApi
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE
 import org.s3m4su.accesspath.data.api.PlaceApi
+import org.s3m4su.accesspath.data.api.PlaceFilters
+import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.auth.AuthState
 
 /**
  * Estado de la hoja de sitios cercanos.
@@ -24,14 +29,17 @@ data class NearbyPlacesUiState(
     val places: List<NearbyPlace> = emptyList(),
     val loadingMore: Boolean = false,
     val endReached: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** Resultado de "Apto para mi" por id de lugar (solo si hay perfil vigente). */
+    val fitByPlaceId: Map<Long, FitDto> = emptyMap()
 )
 
 /** Parametros de la ultima peticion, para poder reintentar sin repetirlos. */
 private data class NearbyRequest(
     val latitude: Double,
     val longitude: Double,
-    val radiusKm: Double
+    val radiusKm: Double,
+    val filters: PlaceFilters = PlaceFilters.None
 )
 
 /**
@@ -45,6 +53,7 @@ class NearbyPlacesViewModel : ViewModel() {
     val state: StateFlow<NearbyPlacesUiState> = _state.asStateFlow()
 
     private var lastRequest: NearbyRequest? = null
+    private var currentFilters: PlaceFilters = PlaceFilters.None
     private var loadJob: Job? = null
     private var nextOffset: Int = 0
     // Generacion para descartar respuestas de una carga anterior (cambio de
@@ -56,8 +65,14 @@ class NearbyPlacesViewModel : ViewModel() {
      * dentro de un radio de [radiusKm] kilometros. Si el centro cambia, se
      * cancela la peticion anterior y se reinicia la paginacion.
      */
-    fun load(latitude: Double, longitude: Double, radiusKm: Double = 5.0) {
-        val request = NearbyRequest(latitude, longitude, radiusKm)
+    fun load(
+        latitude: Double,
+        longitude: Double,
+        radiusKm: Double = 5.0,
+        filters: PlaceFilters = currentFilters
+    ) {
+        currentFilters = filters
+        val request = NearbyRequest(latitude, longitude, radiusKm, filters)
         lastRequest = request
         generation++
         val gen = generation
@@ -69,10 +84,20 @@ class NearbyPlacesViewModel : ViewModel() {
                 loadingMore = false,
                 places = emptyList(),
                 endReached = false,
-                error = null
+                error = null,
+                fitByPlaceId = emptyMap()
             )
         }
         loadJob = viewModelScope.launch { fetchPage(gen, request, offset = 0, initial = true) }
+    }
+
+    /** Aplica nuevos filtros por criterio/categoria y recarga la primera pagina. */
+    fun applyFilters(filters: PlaceFilters) {
+        if (filters == currentFilters) return
+        currentFilters = filters
+        val request = lastRequest
+        if (request == null) return
+        load(request.latitude, request.longitude, request.radiusKm, filters)
     }
 
     /**
@@ -104,7 +129,8 @@ class NearbyPlacesViewModel : ViewModel() {
             longitude = request.longitude,
             radiusKm = request.radiusKm,
             limit = NEARBY_PAGE_SIZE,
-            offset = offset
+            offset = offset,
+            filters = request.filters
         )
         if (gen != generation) return
 
@@ -134,6 +160,7 @@ class NearbyPlacesViewModel : ViewModel() {
                         )
                     }
                 }
+                loadFit(gen, page)
             }
             .onFailure { e ->
                 _state.update { current ->
@@ -147,6 +174,23 @@ class NearbyPlacesViewModel : ViewModel() {
             }
     }
 
+    /** Calcula "Apto para mi" en lote para la pagina visible; si falla no afecta a la lista. */
+    private suspend fun loadFit(gen: Int, page: List<NearbyPlace>) {
+        if (AuthRepository.state.value !is AuthState.Authenticated) return
+        val ids = page.mapNotNull { it.place.id.toLongOrNull() }
+        if (ids.isEmpty()) return
+        FitApi.forPlaces(ids).onSuccess { fits ->
+            if (gen != generation) return@onSuccess
+            val byId = fits.mapNotNull { fit ->
+                fit.placeId?.let { it to fit }
+            }.toMap()
+            if (byId.isEmpty()) return@onSuccess
+            _state.update { current ->
+                current.copy(fitByPlaceId = current.fitByPlaceId + byId)
+            }
+        }
+    }
+
     /**
      * Reintenta la ultima operacion fallida: la carga inicial si aun no hay
      * sitios, o la siguiente pagina si el fallo fue al paginar.
@@ -154,7 +198,7 @@ class NearbyPlacesViewModel : ViewModel() {
     fun retry() {
         val request = lastRequest ?: return
         if (_state.value.places.isEmpty()) {
-            load(request.latitude, request.longitude, request.radiusKm)
+            load(request.latitude, request.longitude, request.radiusKm, request.filters)
         } else {
             _state.update { it.copy(error = null) }
             loadMore()

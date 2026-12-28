@@ -14,6 +14,7 @@ sealed interface AppScreen {
         val entry: ContributeEntry = ContributeEntry.Rating
     ) : AppScreen
     data object Profile : AppScreen
+    data object Priorities : AppScreen
     data object Settings : AppScreen
     data object SavedPlaces : AppScreen
     data class NearbyPlaces(val center: Location) : AppScreen
@@ -25,6 +26,7 @@ val AppScreen.isModal: Boolean
         is AppScreen.Detail,
         is AppScreen.Contribute,
         is AppScreen.Profile,
+        is AppScreen.Priorities,
         is AppScreen.Settings,
         is AppScreen.SavedPlaces -> true
 

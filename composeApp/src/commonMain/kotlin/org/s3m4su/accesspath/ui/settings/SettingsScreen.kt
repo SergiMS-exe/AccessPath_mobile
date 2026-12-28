@@ -48,7 +48,8 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 @Composable
 fun SettingsScreen(
     modifier: Modifier = Modifier,
-    onDrawerItemSelected: (DrawerMenuItem) -> Unit = {}
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit = {},
+    onOpenPriorities: (() -> Unit)? = null
 ) {
     val colors = AccessPathTheme.colors
     val isDarkMode = AccessPathTheme.isDark
@@ -171,7 +172,7 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    AccessibilityProfileContent()
+                    AccessibilityProfileContent(onOpenPriorities = onOpenPriorities)
 
                     Spacer(modifier = Modifier.height(24.dp))
                     HorizontalDivider(color = colors.divider.copy(alpha = 0.25f))

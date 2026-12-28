@@ -13,7 +13,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
+import org.s3m4su.accesspath.data.api.FitApi
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
+import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.location.LocationService
@@ -41,7 +44,9 @@ data class LandingUiState(
     val selectedMenuItem: DrawerMenuItem = DrawerMenuItem.HOME,
     val username: String = "",
     // Ids de los sitios guardados por el usuario (para pintar el corazon).
-    val savedPlaceIds: Set<String> = emptySet()
+    val savedPlaceIds: Set<String> = emptySet(),
+    /** Resultado de "Apto para mi" por id de lugar (solo con perfil vigente). */
+    val fitByPlaceId: Map<Long, FitDto> = emptyMap()
 )
 
 /** Ubicacion por defecto (centro de Oviedo, Asturias) si no hay GPS/permiso. */
@@ -93,9 +98,16 @@ class LandingViewModel : ViewModel() {
         fetchJob?.cancel()
         fetchGeneration++
         val gen = fetchGeneration
-        _state.update { it.copy(loading = true, error = null) }
+        val serverFilters = _state.value.filter.toServerFilters()
+        _state.update { it.copy(loading = true, error = null, fitByPlaceId = emptyMap()) }
         fetchJob = viewModelScope.launch {
-            PlaceApi.mapPins(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng)
+            PlaceApi.mapPins(
+                minLat = bounds.minLat,
+                maxLat = bounds.maxLat,
+                minLng = bounds.minLng,
+                maxLng = bounds.maxLng,
+                filters = serverFilters
+            )
                 .onSuccess { pins ->
                     if (gen != fetchGeneration) return@onSuccess
                     _state.update {
@@ -106,6 +118,7 @@ class LandingViewModel : ViewModel() {
                             error = null
                         )
                     }
+                    loadFit(gen, pins)
                 }
                 .onFailure { e ->
                     if (gen != fetchGeneration) return@onFailure
@@ -117,6 +130,20 @@ class LandingViewModel : ViewModel() {
                         )
                     }
                 }
+        }
+    }
+
+    /** Calcula "Apto para mi" en lote para los pines visibles; si falla, se ignora. */
+    private suspend fun loadFit(gen: Int, places: List<Place>) {
+        if (AuthRepository.state.value !is AuthState.Authenticated) return
+        val ids = places.mapNotNull { it.id.toLongOrNull() }
+        if (ids.isEmpty()) return
+        FitApi.forPlaces(ids).onSuccess { fits ->
+            if (gen != fetchGeneration) return@onSuccess
+            val byId = fits.mapNotNull { fit -> fit.placeId?.let { it to fit } }.toMap()
+            if (byId.isNotEmpty()) {
+                _state.update { it.copy(fitByPlaceId = it.fitByPlaceId + byId) }
+            }
         }
     }
 
@@ -220,22 +247,56 @@ class LandingViewModel : ViewModel() {
     fun onQueryChange(query: String) =
         _state.update { it.copy(filter = it.filter.copy(query = query)) }
 
-    fun onCategoriesChange(categories: Set<PlaceCategory>) =
+    fun onCategoriesChange(categories: Set<PlaceCategory>) {
         _state.update { it.copy(filter = it.filter.copy(categories = categories)) }
+        reloadWithServerFilters()
+    }
 
     fun onStatesChange(states: Set<AccessibilityState>) =
         _state.update { it.copy(filter = it.filter.copy(states = states)) }
 
-    fun onClearFilters() =
+    /** Anade o quita un filtro por criterio (el servidor lo aplica en SQL). */
+    fun onCriterionToggle(token: String) {
+        _state.update { current ->
+            val next = current.filter.criteria.toMutableSet().apply {
+                if (token in this) remove(token) else add(token)
+            }
+            current.copy(filter = current.filter.copy(criteria = next))
+        }
+        reloadWithServerFilters()
+    }
+
+    fun onIncludePartialChange(value: Boolean) {
+        _state.update { it.copy(filter = it.filter.copy(includePartial = value)) }
+        reloadWithServerFilters()
+    }
+
+    fun onConfirmedOnlyChange(value: Boolean) {
+        _state.update { it.copy(filter = it.filter.copy(confirmedOnly = value)) }
+        reloadWithServerFilters()
+    }
+
+    fun onClearFilters() {
         _state.update {
             it.copy(
                 filter = it.filter.copy(
                     query = "",
                     categories = emptySet(),
-                    states = emptySet()
+                    states = emptySet(),
+                    criteria = emptySet(),
+                    includePartial = false,
+                    confirmedOnly = false
                 )
             )
         }
+        reloadWithServerFilters()
+    }
+
+    /** Recarga la zona visible cuando cambian filtros que aplica el servidor. */
+    private fun reloadWithServerFilters() {
+        val bounds = _state.value.mapBounds ?: _state.value.loadedBounds ?: return
+        fetchArea(bounds)
+    }
 
     fun onSearchActiveChange(active: Boolean) =
         _state.update { it.copy(searchActive = active) }

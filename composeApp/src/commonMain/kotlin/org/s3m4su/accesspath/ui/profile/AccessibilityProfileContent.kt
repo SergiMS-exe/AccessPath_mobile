@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import org.s3m4su.accesspath.data.legal.LegalLinks
@@ -53,7 +54,10 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
  * las dos pantallas comparten estado y no se duplica la carga.
  */
 @Composable
-fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
+fun AccessibilityProfileContent(
+    modifier: Modifier = Modifier,
+    onOpenPriorities: (() -> Unit)? = null
+) {
     val colors = AccessPathTheme.colors
     val viewModel: ProfileViewModel = viewModel(key = "profile") { ProfileViewModel() }
     val state by viewModel.state.collectAsState()
@@ -294,6 +298,21 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
                 text = if (state.hasConsent) "Guardar cambios" else "Guardar y dar consentimiento",
                 fontWeight = FontWeight.Medium
             )
+        }
+
+        if (state.hasConsent && onOpenPriorities != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onOpenPriorities,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.primary)
+            ) {
+                Text(
+                    text = "Mis prioridades",
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
 
         if (state.hasConsent) {

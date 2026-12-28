@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /**
@@ -63,6 +64,8 @@ fun PlaceList(
     emptyMessage: String = "",
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     trailing: (@Composable (Place) -> Unit)? = null,
+    /** "Apto para mi" por lugar (opcional; se muestra como chip bajo el semaforo). */
+    fitForPlace: ((Place) -> FitDto?)? = null,
     // Paginacion / scroll infinito opcional. Si [onLoadMore] no es null, al
     // llegar a [loadMoreThreshold] (porcentaje del total de items visibles) se
     // pide la siguiente pagina.
@@ -154,7 +157,8 @@ fun PlaceList(
                     PlaceListRow(
                         place = place,
                         onClick = { onPlaceClick(place) },
-                        trailing = trailing
+                        trailing = trailing,
+                        fit = fitForPlace?.invoke(place)
                     )
                 }
                 if (onLoadMore != null && (loadingMore || showLoadMoreSkeleton)) {
@@ -193,7 +197,8 @@ fun PlaceListRow(
     place: Place,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    trailing: (@Composable (Place) -> Unit)? = null
+    trailing: (@Composable (Place) -> Unit)? = null,
+    fit: FitDto? = null
 ) {
     val colors = AccessPathTheme.colors
 
@@ -252,6 +257,10 @@ fun PlaceListRow(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 AccessibilityStateChip(state = place.overallState)
+                FitBadge(
+                    fit = fit,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
             }
 
             trailing?.invoke(place)

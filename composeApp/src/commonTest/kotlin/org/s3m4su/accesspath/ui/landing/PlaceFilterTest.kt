@@ -121,6 +121,31 @@ class PlaceFilterTest {
     }
 
     @Test
+    fun `activeCount incluye criterios y confirmados`() {
+        assertEquals(1, PlaceFilter(criteria = setOf("acceso.entrada")).activeCount)
+        assertEquals(
+            3,
+            PlaceFilter(criteria = setOf("acceso.entrada", "aseos.existe"), confirmedOnly = true).activeCount
+        )
+        assertEquals(1, PlaceFilter(criteria = setOf("acceso.entrada"), includePartial = true).activeCount)
+    }
+
+    @Test
+    fun `toServerFilters traduce categorias y criterios sin necesidades`() {
+        val server = PlaceFilter(
+            categories = setOf(PlaceCategory.CAFE, PlaceCategory.MUSEUM),
+            states = setOf(AccessibilityState.GREEN),
+            criteria = setOf("acceso.entrada"),
+            includePartial = true,
+            confirmedOnly = true
+        ).toServerFilters()
+        assertEquals(setOf("cafe", "museum"), server.categories)
+        assertEquals(setOf("acceso.entrada"), server.criteria)
+        assertEquals(true, server.includePartial)
+        assertEquals(true, server.confirmedOnly)
+    }
+
+    @Test
     fun `query substring match ignores surrounding whitespace in name`() {
         val f = PlaceFilter(query = "cafe")
         assertTrue(f.matches(p(name = "  cafe  ")))

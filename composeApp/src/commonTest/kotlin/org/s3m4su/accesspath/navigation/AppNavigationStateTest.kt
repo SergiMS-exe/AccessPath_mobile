@@ -85,6 +85,7 @@ class AppNavigationStateTest {
         assertTrue(AppScreen.Detail(place).isModal)
         assertTrue(AppScreen.Contribute(place).isModal)
         assertTrue(AppScreen.Profile.isModal)
+        assertTrue(AppScreen.Priorities.isModal)
         assertTrue(AppScreen.Settings.isModal)
         assertTrue(AppScreen.SavedPlaces.isModal)
 

@@ -62,6 +62,7 @@ import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.api.AutocompleteItemDto
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
@@ -78,6 +79,9 @@ fun SearchBar(
     filter: PlaceFilter,
     onCategoriesChange: (Set<PlaceCategory>) -> Unit,
     onStatesChange: (Set<AccessibilityState>) -> Unit,
+    onCriterionToggle: (String) -> Unit = {},
+    onIncludePartialChange: (Boolean) -> Unit = {},
+    onConfirmedOnlyChange: (Boolean) -> Unit = {},
     onClearFilters: () -> Unit,
     places: List<Place>,
     onPlaceSelected: (Place) -> Unit,
@@ -220,7 +224,14 @@ fun SearchBar(
 
                 if (!catalogMode) {
                     IconButton(
-                        onClick = { showFilters = !showFilters },
+                        onClick = {
+                            focusManager.clearFocus()
+                            isActive = false
+                            onActiveChange(false)
+                            catalogMode = false
+                            catalogSuggestions = emptyList()
+                            showFilters = !showFilters
+                        },
                         modifier = Modifier.semantics {
                             stateDescription = if (filter.activeCount > 0) {
                                 "${filter.activeCount} filtros activos"
@@ -387,239 +398,19 @@ fun SearchBar(
                 }
             }
 
-            // --- Panel de filtros (oculto mientras el dropdown está abierto) ---
-            AnimatedVisibility(
-                visible = showFilters && !showDropdown,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = colors.divider
-                    )
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Categoria",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.textPrimary
-                            )
-                            if (filter.activeCount > 0) {
-                                TextButton(onClick = onClearFilters) {
-                                    Text(text = "Limpiar", color = colors.primary)
-                                }
-                            }
-                        }
-
-                        val categoryListState = rememberLazyListState()
-                        val canScrollLeft by remember {
-                            derivedStateOf {
-                                categoryListState.firstVisibleItemIndex > 0 ||
-                                    categoryListState.firstVisibleItemScrollOffset > 0
-                            }
-                        }
-                        val canScrollRight by remember {
-                            derivedStateOf {
-                                val info = categoryListState.layoutInfo
-                                val visible = info.visibleItemsInfo
-                                visible.isNotEmpty() && (
-                                    visible.last().index < info.totalItemsCount - 1 ||
-                                        visible.last().offset + visible.last().size > info.viewportEndOffset
-                                )
-                            }
-                        }
-                        val leftAlpha by animateFloatAsState(
-                            targetValue = if (canScrollLeft) 1f else 0f,
-                            animationSpec = tween(200),
-                            label = "leftFade"
-                        )
-                        val rightAlpha by animateFloatAsState(
-                            targetValue = if (canScrollRight) 1f else 0f,
-                            animationSpec = tween(200),
-                            label = "rightFade"
-                        )
-                        // Mismo color renderizado por el Surface (color + tonalElevation=2dp).
-                        val surfaceColor = MaterialTheme.colorScheme.surfaceColorAtElevation(2.dp)
-
-                        LazyRow(
-                            state = categoryListState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drawWithContent {
-                                    drawContent()
-                                    if (leftAlpha > 0f) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    surfaceColor.copy(alpha = leftAlpha),
-                                                    surfaceColor.copy(alpha = 0f)
-                                                ),
-                                                startX = 0f,
-                                                endX = 56.dp.toPx()
-                                            )
-                                        )
-                                    }
-                                    if (rightAlpha > 0f) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    surfaceColor.copy(alpha = 0f),
-                                                    surfaceColor.copy(alpha = rightAlpha)
-                                                ),
-                                                startX = size.width - 56.dp.toPx(),
-                                                endX = size.width
-                                            )
-                                        )
-                                    }
-                                },
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(PlaceCategory.entries) { category ->
-                                val selected = category in filter.categories
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        val next = filter.categories.toMutableSet().apply {
-                                            if (selected) remove(category) else add(category)
-                                        }
-                                        onCategoriesChange(next)
-                                    },
-                                    label = { Text(category.getDisplayName()) },
-                                    modifier = Modifier.semantics(mergeDescendants = true) {
-                                        stateDescription = if (selected) "Seleccionado" else "No seleccionado"
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = colors.primary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                    )
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 20.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Estado de accesibilidad",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                text = if (filter.states.isEmpty()) "Cualquiera"
-                                       else "${filter.states.size} elegido${if (filter.states.size == 1) "" else "s"}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.primary
-                            )
-                        }
-
-                        val stateListState = rememberLazyListState()
-                        val stateCanScrollLeft by remember {
-                            derivedStateOf {
-                                stateListState.firstVisibleItemIndex > 0 ||
-                                    stateListState.firstVisibleItemScrollOffset > 0
-                            }
-                        }
-                        val stateCanScrollRight by remember {
-                            derivedStateOf {
-                                val info = stateListState.layoutInfo
-                                val visible = info.visibleItemsInfo
-                                visible.isNotEmpty() && (
-                                    visible.last().index < info.totalItemsCount - 1 ||
-                                        visible.last().offset + visible.last().size > info.viewportEndOffset
-                                )
-                            }
-                        }
-                        val stateLeftAlpha by animateFloatAsState(
-                            targetValue = if (stateCanScrollLeft) 1f else 0f,
-                            animationSpec = tween(200),
-                            label = "stateLeftFade"
-                        )
-                        val stateRightAlpha by animateFloatAsState(
-                            targetValue = if (stateCanScrollRight) 1f else 0f,
-                            animationSpec = tween(200),
-                            label = "stateRightFade"
-                        )
-
-                        // Chips del semaforo: etiqueta de texto + color por estado
-                        // (nunca solo color). Multi-seleccion; vacio = cualquiera.
-                        LazyRow(
-                            state = stateListState,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .drawWithContent {
-                                    drawContent()
-                                    if (stateLeftAlpha > 0f) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    surfaceColor.copy(alpha = stateLeftAlpha),
-                                                    surfaceColor.copy(alpha = 0f)
-                                                ),
-                                                startX = 0f,
-                                                endX = 56.dp.toPx()
-                                            )
-                                        )
-                                    }
-                                    if (stateRightAlpha > 0f) {
-                                        drawRect(
-                                            brush = Brush.horizontalGradient(
-                                                colors = listOf(
-                                                    surfaceColor.copy(alpha = 0f),
-                                                    surfaceColor.copy(alpha = stateRightAlpha)
-                                                ),
-                                                startX = size.width - 56.dp.toPx(),
-                                                endX = size.width
-                                            )
-                                        )
-                                    }
-                                },
-                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items(AccessibilityState.entries) { state ->
-                                val selected = state in filter.states
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = {
-                                        val next = filter.states.toMutableSet().apply {
-                                            if (selected) remove(state) else add(state)
-                                        }
-                                        onStatesChange(next)
-                                    },
-                                    label = { Text(state.label) },
-                                    modifier = Modifier.semantics(mergeDescendants = true) {
-                                        stateDescription = if (selected) "Seleccionado" else "No seleccionado"
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = state.getColor(),
-                                        selectedLabelColor = state.getOnColor()
-                                    )
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            // --- Hoja de filtros (criterio, categoria y semaforo) ---
+            PlaceFilterSheet(
+                visible = showFilters,
+                filter = filter,
+                resultCount = filteredPlacesForCount(places, filter),
+                onDismiss = { showFilters = false },
+                onCriterionToggle = onCriterionToggle,
+                onIncludePartialChange = onIncludePartialChange,
+                onConfirmedOnlyChange = onConfirmedOnlyChange,
+                onCategoriesChange = onCategoriesChange,
+                onStatesChange = onStatesChange,
+                onClearFilters = onClearFilters
+            )
         }
     }
 }
@@ -632,6 +423,7 @@ fun PlaceBottomSheet(
     onNavigateClick: () -> Unit,
     isSaved: Boolean = false,
     onToggleSaved: (() -> Unit)? = null,
+    fit: FitDto? = null,
     modifier: Modifier = Modifier
 ) {
     val colors = AccessPathTheme.colors
@@ -796,6 +588,7 @@ fun PlaceBottomSheet(
                 // Estado global del semaforo (sin nota media ni estrellas: la
                 // accesibilidad nunca se colapsa a un numero).
                 AccessibilityStateChip(state = place.overallState)
+                FitBadge(fit = fit, modifier = Modifier.padding(top = 8.dp))
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -991,6 +784,12 @@ fun MapControlButtons(
             }
         }
     }
+}
+
+
+private fun filteredPlacesForCount(places: List<Place>, filter: PlaceFilter): Int? {
+    if (filter.activeCount == 0 && filter.query.isBlank()) return null
+    return places.count { filter.matches(it) }
 }
 
 @Composable

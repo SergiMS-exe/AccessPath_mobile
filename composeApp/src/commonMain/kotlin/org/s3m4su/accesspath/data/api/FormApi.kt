@@ -6,11 +6,16 @@ import io.ktor.client.request.get
 import org.s3m4su.accesspath.data.accessibility.DimensionCatalog
 
 object FormApi {
+    @Volatile internal var dimensionsOverride: (suspend () -> Result<List<DimensionCatalog>>)? = null
+
     suspend fun dimensions(
         client: HttpClient = httpClient
-    ): Result<List<DimensionCatalog>> = apiCatching {
-        client.get("$API_BASE_URL/api/v1/dimensions")
-            .body<ApiResponse<List<DimensionDto>>>().data.orEmpty()
-            .map { it.toDomain() }
+    ): Result<List<DimensionCatalog>> {
+        dimensionsOverride?.let { return it() }
+        return apiCatching {
+            client.get("$API_BASE_URL/api/v1/dimensions")
+                .body<ApiResponse<List<DimensionDto>>>().data.orEmpty()
+                .map { it.toDomain() }
+        }
     }
 }

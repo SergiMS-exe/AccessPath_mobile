@@ -90,6 +90,7 @@ fun SavedPlacesScreen(
                     emptyIcon = Icons.Filled.Favorite,
                     emptyTitle = "Todavía no has guardado ningún sitio",
                     emptyMessage = "Guarda desde el mapa los sitios que te interesan para volver a ellos cuando quieras.",
+                    fitForPlace = { place -> state.fitByPlaceId[place.id.toLongOrNull()] },
                     trailing = { place ->
                         IconButton(onClick = { viewModel.unsave(place) }) {
                             Icon(

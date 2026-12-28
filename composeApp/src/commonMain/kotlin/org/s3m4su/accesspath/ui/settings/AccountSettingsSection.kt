@@ -2,12 +2,17 @@ package org.s3m4su.accesspath.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,7 +41,7 @@ import org.s3m4su.accesspath.map.shareText
 import org.s3m4su.accesspath.ui.components.LegalLink
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
-private enum class AccountDialog { NONE, PASSWORD, DELETE, LOGOUT_ALL }
+private enum class AccountDialog { NONE, PASSWORD, DELETE, LOGOUT_ALL, BLOCKED }
 
 /** Seguridad y privacidad de la cuenta: contrasena, sesiones, exportacion y borrado. */
 @Composable
@@ -74,6 +79,11 @@ fun AccountSettingsSection(modifier: Modifier = Modifier) {
         ActionButton("Cambiar contraseña", enabled = !state.busy) { viewModel.clearMessages(); dialog = AccountDialog.PASSWORD }
         ActionButton("Cerrar sesión en todos los dispositivos", enabled = !state.busy) { dialog = AccountDialog.LOGOUT_ALL }
         ActionButton("Descargar mis datos (JSON)", enabled = !state.busy) { viewModel.clearMessages(); viewModel.requestExport() }
+        ActionButton("Usuarios bloqueados", enabled = !state.busy) {
+            viewModel.clearMessages()
+            viewModel.loadBlocked()
+            dialog = AccountDialog.BLOCKED
+        }
         ActionButton("Eliminar mi cuenta", enabled = !state.busy, destructive = true) { viewModel.clearMessages(); dialog = AccountDialog.DELETE }
         LegalLink("Cómo pedir el borrado desde la web", LegalLinks.DELETE_ACCOUNT)
     }
@@ -86,6 +96,16 @@ fun AccountSettingsSection(modifier: Modifier = Modifier) {
         AccountDialog.DELETE -> DeleteDialog(
             onDismiss = { dialog = AccountDialog.NONE },
             onConfirm = { pwd -> viewModel.deleteAccount(pwd); dialog = AccountDialog.NONE }
+        )
+        AccountDialog.BLOCKED -> BlockedUsersDialog(
+            users = state.blockedUsers,
+            loading = state.blockedLoading,
+            unblockingIds = state.unblockingIds,
+            error = state.error,
+            message = state.message,
+            onUnblock = { viewModel.unblock(it) },
+            onRetry = { viewModel.loadBlocked() },
+            onDismiss = { viewModel.clearMessages(); dialog = AccountDialog.NONE }
         )
         AccountDialog.LOGOUT_ALL -> AlertDialog(
             onDismissRequest = { dialog = AccountDialog.NONE },
@@ -168,6 +188,109 @@ private fun PasswordField(label: String, value: String, onChange: (String) -> Un
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun BlockedUsersDialog(
+    users: List<org.s3m4su.accesspath.data.api.BlockedUserDto>,
+    loading: Boolean,
+    unblockingIds: Set<Long>,
+    error: String?,
+    message: String?,
+    onUnblock: (Long) -> Unit,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Usuarios bloqueados") },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Deja de ver el contenido de estas personas. Puedes desbloquearlas cuando quieras.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                message?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    )
+                }
+                error?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                    )
+                }
+                when {
+                    loading -> {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp), strokeWidth = 2.dp)
+                            Text("Cargando…", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    users.isEmpty() && error == null -> Text(
+                        text = "No has bloqueado a ningún usuario.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    else -> users.forEach { user ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = user.username.ifBlank { "Usuario ${user.userId}" },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                user.createdAt?.let { date ->
+                                    Text(
+                                        text = "Bloqueado el ${date.take(10)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            TextButton(
+                                onClick = { onUnblock(user.userId) },
+                                enabled = user.userId !in unblockingIds,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                            ) {
+                                Text(if (user.userId in unblockingIds) "Desbloqueando…" else "Desbloquear")
+                            }
+                        }
+                    }
+                }
+                if (error != null && users.isEmpty() && !loading) {
+                    TextButton(
+                        onClick = onRetry,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                    ) { Text("Reintentar") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+            ) { Text("Cerrar") }
+        }
     )
 }
 

@@ -23,6 +23,7 @@ import org.s3m4su.accesspath.ui.nearby.NearbyPlacesScreen
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 import org.s3m4su.accesspath.ui.place.ContributeScreen
 import org.s3m4su.accesspath.ui.place.PlaceDetailScreen
+import org.s3m4su.accesspath.ui.profile.PrioritiesScreen
 import org.s3m4su.accesspath.ui.profile.ProfileScreen
 import org.s3m4su.accesspath.ui.saved.SavedPlacesScreen
 import org.s3m4su.accesspath.ui.settings.SettingsScreen
@@ -70,7 +71,9 @@ fun AppNavHost(
                 screen = screen,
                 onBack = nav::pop,
                 onContribute = { place, entry -> nav.push(AppScreen.Contribute(place, entry)) },
-                onPlaceUpdated = { selectedPlace = it }
+                onPlaceUpdated = { selectedPlace = it },
+                onOpenProfile = { nav.push(AppScreen.Profile) },
+                onOpenPriorities = { nav.push(AppScreen.Priorities) }
             )
 
             is AppScreen.Contribute -> ContributeDestination(
@@ -79,11 +82,18 @@ fun AppNavHost(
             )
 
             AppScreen.Profile -> ProfileDestination(
-                onDrawerItemSelected = nav::onDrawerItemSelected
+                onDrawerItemSelected = nav::onDrawerItemSelected,
+                onOpenPriorities = { nav.push(AppScreen.Priorities) }
+            )
+
+            AppScreen.Priorities -> PrioritiesDestination(
+                onBack = nav::pop,
+                onOpenProfile = { nav.push(AppScreen.Profile) }
             )
 
             AppScreen.Settings -> SettingsDestination(
-                onDrawerItemSelected = nav::onDrawerItemSelected
+                onDrawerItemSelected = nav::onDrawerItemSelected,
+                onOpenPriorities = { nav.push(AppScreen.Priorities) }
             )
 
             AppScreen.SavedPlaces -> SavedPlacesDestination(
@@ -142,13 +152,17 @@ private fun DetailDestination(
     screen: AppScreen.Detail,
     onBack: () -> Unit,
     onContribute: (Place, ContributeEntry) -> Unit,
-    onPlaceUpdated: (Place) -> Unit
+    onPlaceUpdated: (Place) -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenPriorities: () -> Unit
 ) {
     PlaceDetailScreen(
         place = screen.place,
         onBack = onBack,
         onContribute = onContribute,
-        onPlaceUpdated = onPlaceUpdated
+        onPlaceUpdated = onPlaceUpdated,
+        onOpenProfile = onOpenProfile,
+        onOpenPriorities = onOpenPriorities
     )
 }
 
@@ -165,13 +179,36 @@ private fun ContributeDestination(
 }
 
 @Composable
-private fun ProfileDestination(onDrawerItemSelected: (DrawerMenuItem) -> Unit) {
-    ProfileScreen(onDrawerItemSelected = onDrawerItemSelected)
+private fun ProfileDestination(
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onOpenPriorities: () -> Unit
+) {
+    ProfileScreen(
+        onDrawerItemSelected = onDrawerItemSelected,
+        onOpenPriorities = onOpenPriorities
+    )
 }
 
 @Composable
-private fun SettingsDestination(onDrawerItemSelected: (DrawerMenuItem) -> Unit) {
-    SettingsScreen(onDrawerItemSelected = onDrawerItemSelected)
+private fun PrioritiesDestination(
+    onBack: () -> Unit,
+    onOpenProfile: () -> Unit
+) {
+    PrioritiesScreen(
+        onBack = onBack,
+        onOpenProfile = onOpenProfile
+    )
+}
+
+@Composable
+private fun SettingsDestination(
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onOpenPriorities: () -> Unit
+) {
+    SettingsScreen(
+        onDrawerItemSelected = onDrawerItemSelected,
+        onOpenPriorities = onOpenPriorities
+    )
 }
 
 @Composable

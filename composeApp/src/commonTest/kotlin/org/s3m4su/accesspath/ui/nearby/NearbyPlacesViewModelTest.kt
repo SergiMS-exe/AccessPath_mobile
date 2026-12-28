@@ -8,7 +8,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.s3m4su.accesspath.data.NearbyPlace
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.api.FitApi
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
+import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.test.Fixtures
 import org.s3m4su.accesspath.test.TestResets
 import kotlin.test.AfterTest
@@ -224,5 +227,41 @@ class NearbyPlacesViewModelTest {
         val ids = vm.state.value.places.map { it.place.id }
         assertEquals(ids.distinct(), ids)
         assertEquals(org.s3m4su.accesspath.data.api.NEARBY_PAGE_SIZE + 1, ids.size)
+    }
+
+    @Test
+    fun `load envia los filtros por criterio y categoria al api`() = runTest {
+        var captured: org.s3m4su.accesspath.data.api.PlaceFilters? = null
+        PlaceApi.nearbyPageWithFiltersOverride = { _, _, _, _, _, filters ->
+            captured = filters
+            Result.success(emptyList())
+        }
+        val vm = NearbyPlacesViewModel()
+        val filters = org.s3m4su.accesspath.data.api.PlaceFilters(
+            criteria = setOf("acceso.entrada"),
+            includePartial = true,
+            confirmedOnly = true,
+            categories = setOf("cafe")
+        )
+        vm.load(40.4, -3.7, radiusKm = 2.0, filters = filters)
+        assertEquals(filters, captured)
+    }
+
+    @Test
+    fun `load enriquece con apto para mi cuando hay sesion`() = runTest {
+        AuthRepository.loginOverride = { _, _ ->
+            Result.success(org.s3m4su.accesspath.data.auth.LoginResponse("t", "r", Fixtures.testUser))
+        }
+        AuthRepository.login("a@b.com", "x")
+        PlaceApi.nearbyOverride = { _, _, _ ->
+            Result.success(listOf(nearby(Fixtures.place(id = "1"), 0.5)))
+        }
+        FitApi.forPlacesOverride = { ids ->
+            Result.success(ids.map { FitDto(placeId = it, available = true, result = "encaja", label = "Encaja contigo") })
+        }
+        val vm = NearbyPlacesViewModel()
+        vm.load(40.4, -3.7)
+        val fit = vm.state.value.fitByPlaceId[1L]
+        assertEquals("encaja", fit?.result)
     }
 }
