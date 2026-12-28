@@ -66,6 +66,7 @@ class ProfileViewModelTest {
         ProfileApi.setOverride = { Result.success(UserProfile(needs = listOf("silla"), hasConsent = true)) }
         val vm = ProfileViewModel()
         vm.toggleNeed("silla")
+        vm.onConsentChange(true)
         vm.save()
         assertEquals(true, vm.state.value.saved)
         vm.toggleNeed("silla")
@@ -86,6 +87,7 @@ class ProfileViewModelTest {
         val vm = ProfileViewModel()
         vm.toggleNeed("silla")
         vm.toggleNeed("ceguera")
+        vm.onConsentChange(true)
         vm.save()
 
         assertEquals(listOf("silla", "ceguera"), capturedNeeds)
@@ -100,6 +102,7 @@ class ProfileViewModelTest {
         ProfileApi.setOverride = { Result.failure(RuntimeException("red caida")) }
         val vm = ProfileViewModel()
         vm.toggleNeed("silla")
+        vm.onConsentChange(true)
         vm.save()
         assertEquals(false, vm.state.value.saved)
         assertNotNull(vm.state.value.error)
@@ -127,5 +130,39 @@ class ProfileViewModelTest {
         val vm = ProfileViewModel()
         vm.delete()
         assertNotNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `consent checkbox starts unchecked and blocks saving`() = runTest {
+        var calls = 0
+        ProfileApi.getOverride = { Result.success(UserProfile()) }
+        ProfileApi.setOverride = { calls++; Result.success(UserProfile(needs = it.needs, hasConsent = true)) }
+        val vm = ProfileViewModel()
+        assertEquals(false, vm.state.value.consentChecked)
+        vm.toggleNeed("silla")
+        assertEquals(false, vm.state.value.canSave)
+        vm.save()
+        assertEquals(0, calls, "sin consentimiento explicito no se envia nada")
+        vm.onConsentChange(true)
+        assertEquals(true, vm.state.value.canSave)
+    }
+
+    @Test
+    fun `save sends the legal version of the accepted text`() = runTest {
+        var version: String? = null
+        ProfileApi.getOverride = { Result.success(UserProfile()) }
+        ProfileApi.setOverride = { version = it.consentVersion; Result.success(UserProfile(needs = it.needs, hasConsent = true)) }
+        val vm = ProfileViewModel()
+        vm.toggleNeed("silla")
+        vm.onConsentChange(true)
+        vm.save()
+        assertEquals(org.s3m4su.accesspath.data.legal.LEGAL_VERSION, version)
+    }
+
+    @Test
+    fun `existing consent allows editing without ticking again`() = runTest {
+        ProfileApi.getOverride = { Result.success(UserProfile(needs = listOf("silla"), hasConsent = true)) }
+        val vm = ProfileViewModel()
+        assertEquals(true, vm.state.value.canSave)
     }
 }

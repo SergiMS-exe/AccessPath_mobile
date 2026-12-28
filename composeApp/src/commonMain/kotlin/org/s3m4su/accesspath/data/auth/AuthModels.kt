@@ -17,12 +17,36 @@ data class RegisterRequest(
 )
 
 @Serializable
+data class SignupRequest(
+    val username: String,
+    val email: String,
+    val password: String,
+    @SerialName("age_confirmed") val ageConfirmed: Boolean,
+    @SerialName("accept_terms") val acceptTerms: Boolean,
+    @SerialName("terms_version") val termsVersion: String
+)
+
+@Serializable
+data class ForgotPasswordRequest(val email: String)
+
+@Serializable
+data class ChangePasswordRequest(
+    @SerialName("current_password") val currentPassword: String,
+    @SerialName("new_password") val newPassword: String
+)
+
+@Serializable
+data class LogoutRequest(@SerialName("refresh_token") val refreshToken: String)
+
+@Serializable
 data class AuthUser(
     val id: Long,
     val code: String,
     val username: String,
     val email: String,
-    @SerialName("created_at") val createdAt: String
+    @SerialName("created_at") val createdAt: String,
+    /** Fecha de verificacion del correo; null si aun no esta confirmado. */
+    @SerialName("email_verified_at") val emailVerifiedAt: String? = null
 )
 
 @Serializable

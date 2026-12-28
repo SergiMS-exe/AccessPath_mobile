@@ -76,12 +76,12 @@ fun SettingsScreen(
                     IconButton(onClick = openDrawer) {
                         Icon(
                             imageVector = Icons.Default.Menu,
-                            contentDescription = "Abrir menu",
+                            contentDescription = "Abrir menú",
                             tint = colors.iconTint
                         )
                     }
                     Text(
-                        text = "Configuracion",
+                        text = "Configuración",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Medium,
                         color = colors.textPrimary
@@ -172,6 +172,18 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     AccessibilityProfileContent()
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    HorizontalDivider(color = colors.divider.copy(alpha = 0.25f))
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    AccountSettingsSection()
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    HorizontalDivider(color = colors.divider.copy(alpha = 0.25f))
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    LegalSettingsSection()
 
                     Spacer(modifier = Modifier.height(32.dp))
                 }

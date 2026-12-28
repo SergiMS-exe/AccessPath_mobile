@@ -10,6 +10,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -74,23 +75,7 @@ val httpClient = HttpClient {
                 BearerTokens(token, refreshToken)
             }
             refreshTokens {
-                val refreshToken = oldTokens?.refreshToken ?: run {
-                    AuthRepository.logout()
-                    return@refreshTokens null
-                }
-                val response = client.post("$API_BASE_URL/api/v1/auth/refresh") {
-                    markAsRefreshTokenRequest()
-                    contentType(ContentType.Application.Json)
-                    setBody(mapOf("refresh_token" to refreshToken))
-                }
-                if (response.status == HttpStatusCode.OK) {
-                    val refreshResponse = response.body<RefreshResponse>()
-                    AuthRepository.updateTokens(refreshResponse.token, refreshResponse.refreshToken)
-                    BearerTokens(refreshResponse.token, refreshResponse.refreshToken)
-                } else {
-                    AuthRepository.logout()
-                    null
-                }
+                refreshSession(client, oldTokens?.refreshToken) { markAsRefreshTokenRequest() }
             }
             sendWithoutRequest { true }
         }
@@ -159,5 +144,43 @@ private fun newRequestId(): String {
         val unsigned = byte.toInt() and 0xff
         val hex = unsigned.toString(16)
         if (hex.length < 2) "0$hex" else hex
+    }
+}
+
+
+/**
+ * Canjea el refresh token por un par nuevo. Usa el token mas reciente guardado
+ * (otra peticion pudo rotarlo ya); Ktor serializa los refrescos para que varias
+ * peticiones con 401 hagan un solo canje, y el servidor tolera ademas un
+ * refresco repetido en unos segundos.
+ *
+ * Solo un 401 (sesion revocada, reutilizada o caducada) cierra la sesion. Un 429
+ * o un 5xx son transitorios y un corte de red tampoco debe expulsar al usuario:
+ * en esos casos se devuelve null y la peticion original falla, sin logout.
+ */
+internal suspend fun refreshSession(
+    client: HttpClient,
+    fallbackRefreshToken: String?,
+    markRequest: HttpRequestBuilder.() -> Unit = {}
+): BearerTokens? {
+    val refreshToken = AuthRepository.refreshToken ?: fallbackRefreshToken ?: run {
+        AuthRepository.logout()
+        return null
+    }
+    return try {
+        val refreshResponse = client.post("$API_BASE_URL/api/v1/auth/refresh") {
+            markRequest()
+            contentType(ContentType.Application.Json)
+            setBody(mapOf("refresh_token" to refreshToken))
+        }.body<RefreshResponse>()
+        AuthRepository.updateTokens(refreshResponse.token, refreshResponse.refreshToken)
+        BearerTokens(refreshResponse.token, refreshResponse.refreshToken)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ApiException) {
+        if (e.httpStatus == HttpStatusCode.Unauthorized.value) AuthRepository.logout()
+        null
+    } catch (_: Exception) {
+        null
     }
 }

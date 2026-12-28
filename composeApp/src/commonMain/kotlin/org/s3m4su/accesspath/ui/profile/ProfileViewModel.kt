@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.api.ProfileApi
 import org.s3m4su.accesspath.data.api.ProfileRequestDto
+import org.s3m4su.accesspath.data.legal.LEGAL_VERSION
 
 /**
  * Estado del perfil funcional (opt-in). Las necesidades seleccionadas se editan
@@ -21,8 +22,13 @@ data class ProfileUiState(
     val selectedNeeds: Set<String> = emptySet(),
     val hasConsent: Boolean = false,
     val saved: Boolean = false,
-    val error: String? = null
-)
+    val error: String? = null,
+    /** Casilla de consentimiento explicito (art. 9 RGPD). Nunca premarcada. */
+    val consentChecked: Boolean = false
+) {
+    /** Se puede guardar si hay necesidades y consentimiento vigente o dado ahora. */
+    val canSave: Boolean get() = !saving && selectedNeeds.isNotEmpty() && (hasConsent || consentChecked)
+}
 
 class ProfileViewModel : ViewModel() {
 
@@ -61,6 +67,10 @@ class ProfileViewModel : ViewModel() {
         }
     }
 
+    fun onConsentChange(value: Boolean) {
+        _state.update { it.copy(consentChecked = value, saved = false, error = null) }
+    }
+
     fun toggleNeed(key: String) {
         _state.update { current ->
             val next = current.selectedNeeds.toMutableSet().apply {
@@ -73,11 +83,11 @@ class ProfileViewModel : ViewModel() {
     /** Guarda necesidades + consentimiento explicito (opt-in). */
     fun save() {
         val current = _state.value
-        if (current.saving) return
+        if (current.saving || !current.canSave) return
         val needs = current.selectedNeeds.toList()
         _state.update { it.copy(saving = true, error = null, saved = false) }
         viewModelScope.launch {
-            ProfileApi.set(ProfileRequestDto(needs = needs, consent = true))
+            ProfileApi.set(ProfileRequestDto(needs = needs, consent = true, consentVersion = LEGAL_VERSION))
                 .onSuccess { profile ->
                     _state.update {
                         it.copy(
@@ -110,6 +120,7 @@ class ProfileViewModel : ViewModel() {
                             saving = false,
                             selectedNeeds = emptySet(),
                             hasConsent = false,
+                            consentChecked = false,
                             saved = false,
                             error = null
                         )

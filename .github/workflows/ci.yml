@@ -34,6 +34,12 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/libs.versions.toml') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      - name: Define API_BASE_URL (necesaria para cualquier tarea de Gradle)
+        # La build lee API_BASE_URL de local.properties y FALLA si falta, asi que
+        # debe existir antes de la primera tarea de Gradle. Es un placeholder
+        # publico: en CI no se contacta con ningun servidor.
+        run: echo "API_BASE_URL=https://example.com" >> local.properties
+
       - name: Compile Kotlin (Android target)
         run: ./gradlew :composeApp:compileKotlinAndroid --no-daemon
 
@@ -45,9 +51,6 @@ jobs:
         run: ./gradlew :composeApp:test --no-daemon
 
       - name: Verify BuildKonfig can resolve
-        # El skill explica: API_BASE_URL es OBLIGATORIO en local.properties para
-        # que la build pase. Aqui definimos un placeholder para que el test de
-        # integracion verifique que el plugin buildkonfig no rompe la build.
-        run: |
-          echo "API_BASE_URL=https://example.com" >> local.properties
-          ./gradlew :composeApp:generateBuildKonfig --no-daemon
+        # Comprueba que el plugin buildkonfig genera la configuracion con la
+        # API_BASE_URL definida arriba.
+        run: ./gradlew :composeApp:generateBuildKonfig --no-daemon

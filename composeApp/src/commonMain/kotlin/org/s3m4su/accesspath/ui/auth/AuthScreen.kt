@@ -40,6 +40,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.defaultMinSize
+import org.s3m4su.accesspath.data.legal.LegalLinks
+import org.s3m4su.accesspath.ui.components.LabeledCheckbox
+import org.s3m4su.accesspath.ui.components.LegalLink
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -152,7 +157,7 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (t == AuthTab.LOGIN) "Iniciar sesion" else "Registrarse",
+                                    text = if (t == AuthTab.LOGIN) "Iniciar sesión" else "Registrarse",
                                     color = if (selected) {
                                         MaterialTheme.colorScheme.onPrimary
                                     } else {
@@ -188,7 +193,8 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                                 onEmailChange = viewModel::onLoginEmailChange,
                                 password = state.loginPassword,
                                 onPasswordChange = viewModel::onLoginPasswordChange,
-                                onSubmit = viewModel::submit
+                                onSubmit = viewModel::submit,
+                                onForgotPassword = viewModel::forgotPassword
                             )
                         } else {
                             RegisterForm(
@@ -200,10 +206,32 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                                 onPasswordChange = viewModel::onRegPasswordChange,
                                 passwordConfirm = state.regPasswordConfirm,
                                 onPasswordConfirmChange = viewModel::onRegPasswordConfirmChange,
+                                ageConfirmed = state.regAgeConfirmed,
+                                onAgeConfirmedChange = viewModel::onRegAgeConfirmedChange,
+                                termsAccepted = state.regTermsAccepted,
+                                onTermsAcceptedChange = viewModel::onRegTermsAcceptedChange,
                                 onSubmit = viewModel::submit
                             )
                         }
                     }
+                }
+            }
+
+            state.infoMessage?.let { msg ->
+                Spacer(Modifier.height(12.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.primary.copy(alpha = 0.10f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                ) {
+                    Text(
+                        text = msg,
+                        color = colors.textPrimary,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
                 }
             }
 
@@ -247,7 +275,7 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                     )
                 } else {
                     Text(
-                        text = if (state.tab == AuthTab.LOGIN) "Iniciar sesion" else "Crear cuenta",
+                        text = if (state.tab == AuthTab.LOGIN) "Iniciar sesión" else "Crear cuenta",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
@@ -262,13 +290,14 @@ private fun LoginForm(
     onEmailChange: (String) -> Unit,
     password: String,
     onPasswordChange: (String) -> Unit,
-    onSubmit: () -> Unit
+    onSubmit: () -> Unit,
+    onForgotPassword: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     AuthField(
         value = email,
         onValueChange = onEmailChange,
-        label = "Correo electronico",
+        label = "Correo electrónico",
         icon = Icons.Filled.Email,
         keyboardType = KeyboardType.Email,
         imeAction = ImeAction.Next,
@@ -277,12 +306,18 @@ private fun LoginForm(
     AuthField(
         value = password,
         onValueChange = onPasswordChange,
-        label = "Contrasena",
+        label = "Contraseña",
         icon = Icons.Filled.Lock,
         isPassword = true,
         imeAction = ImeAction.Done,
         onImeAction = { onSubmit() }
     )
+    TextButton(
+        onClick = onForgotPassword,
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+    ) {
+        Text("¿Has olvidado tu contraseña?", color = AccessPathTheme.colors.primary)
+    }
 }
 
 @Composable
@@ -295,6 +330,10 @@ private fun RegisterForm(
     onPasswordChange: (String) -> Unit,
     passwordConfirm: String,
     onPasswordConfirmChange: (String) -> Unit,
+    ageConfirmed: Boolean,
+    onAgeConfirmedChange: (Boolean) -> Unit,
+    termsAccepted: Boolean,
+    onTermsAcceptedChange: (Boolean) -> Unit,
     onSubmit: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
@@ -309,7 +348,7 @@ private fun RegisterForm(
     AuthField(
         value = email,
         onValueChange = onEmailChange,
-        label = "Correo electronico",
+        label = "Correo electrónico",
         icon = Icons.Filled.Email,
         keyboardType = KeyboardType.Email,
         imeAction = ImeAction.Next,
@@ -318,7 +357,7 @@ private fun RegisterForm(
     AuthField(
         value = password,
         onValueChange = onPasswordChange,
-        label = "Contrasena",
+        label = "Contraseña",
         icon = Icons.Filled.Lock,
         isPassword = true,
         imeAction = ImeAction.Next,
@@ -327,12 +366,31 @@ private fun RegisterForm(
     AuthField(
         value = passwordConfirm,
         onValueChange = onPasswordConfirmChange,
-        label = "Confirmar contrasena",
+        label = "Confirmar contraseña",
         icon = Icons.Filled.Lock,
         isPassword = true,
         imeAction = ImeAction.Done,
         onImeAction = { onSubmit() }
     )
+    Text(
+        text = "Mínimo $MIN_PASSWORD_LENGTH caracteres.",
+        style = MaterialTheme.typography.bodySmall,
+        color = AccessPathTheme.colors.textSecondary
+    )
+    LabeledCheckbox(
+        checked = ageConfirmed,
+        onCheckedChange = onAgeConfirmedChange,
+        label = "Declaro que tengo 14 años o más."
+    )
+    LabeledCheckbox(
+        checked = termsAccepted,
+        onCheckedChange = onTermsAcceptedChange,
+        label = "He leído y acepto los términos de uso y la política de privacidad (enlaces debajo)."
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        LegalLink("Términos de uso", LegalLinks.TERMS)
+        LegalLink("Política de privacidad", LegalLinks.PRIVACY)
+    }
 }
 
 @Composable

@@ -101,12 +101,12 @@ class AuthViewModelTest {
         vm.switchTab(AuthTab.REGISTER)
         vm.onRegUsernameChange("ana")
         vm.onRegEmailChange("a@b.com")
-        vm.onRegPasswordChange("123456")
-        vm.onRegPasswordConfirmChange("567890")
+        vm.onRegPasswordChange("1234567890")
+        vm.onRegPasswordConfirmChange("0987654321")
         vm.submit()
 
         assertEquals(false, vm.state.value.isLoading)
-        assertEquals("Las contrasenas no coinciden", vm.state.value.errorMessage)
+        assertEquals("Las contraseñas no coinciden", vm.state.value.errorMessage)
         assertEquals(false, registerCalled)
     }
 
@@ -117,8 +117,10 @@ class AuthViewModelTest {
         vm.switchTab(AuthTab.REGISTER)
         vm.onRegUsernameChange("ana")
         vm.onRegEmailChange("a@b.com")
-        vm.onRegPasswordChange("123456")
-        vm.onRegPasswordConfirmChange("123456")
+        vm.onRegPasswordChange("1234567890")
+        vm.onRegPasswordConfirmChange("1234567890")
+        vm.onRegAgeConfirmedChange(true)
+        vm.onRegTermsAcceptedChange(true)
 
         vm.events.test {
             vm.submit()
@@ -133,8 +135,10 @@ class AuthViewModelTest {
         val vm = AuthViewModel()
         vm.switchTab(AuthTab.REGISTER)
         vm.onRegEmailChange("a@b.com")
-        vm.onRegPasswordChange("123456")
-        vm.onRegPasswordConfirmChange("123456")
+        vm.onRegPasswordChange("1234567890")
+        vm.onRegPasswordConfirmChange("1234567890")
+        vm.onRegAgeConfirmedChange(true)
+        vm.onRegTermsAcceptedChange(true)
         vm.submit()
 
         assertNotNull(vm.state.value.errorMessage)
@@ -148,5 +152,51 @@ class AuthViewModelTest {
         vm.onLoginPasswordChange("x")
         vm.submit()
         assertEquals("Error desconocido", vm.state.value.errorMessage)
+    }
+
+    @Test
+    fun `register rejects passwords shorter than 10 characters`() = runTest {
+        var called = false
+        AuthRepository.registerOverride = { _, _, _ -> called = true; Result.failure(RuntimeException()) }
+        val vm = AuthViewModel()
+        vm.switchTab(AuthTab.REGISTER)
+        vm.onRegEmailChange("a@b.com")
+        vm.onRegPasswordChange("123456789")
+        vm.onRegPasswordConfirmChange("123456789")
+        vm.onRegAgeConfirmedChange(true)
+        vm.onRegTermsAcceptedChange(true)
+        vm.submit()
+        assertEquals("La contraseña debe tener al menos 10 caracteres", vm.state.value.errorMessage)
+        assertEquals(false, called)
+    }
+
+    @Test
+    fun `register requires age and terms and they start unchecked`() = runTest {
+        var called = false
+        AuthRepository.registerOverride = { _, _, _ -> called = true; Result.failure(RuntimeException()) }
+        val vm = AuthViewModel()
+        assertEquals(false, vm.state.value.regAgeConfirmed)
+        assertEquals(false, vm.state.value.regTermsAccepted)
+        vm.switchTab(AuthTab.REGISTER)
+        vm.onRegEmailChange("a@b.com")
+        vm.onRegPasswordChange("1234567890")
+        vm.onRegPasswordConfirmChange("1234567890")
+        vm.onRegTermsAcceptedChange(true)
+        vm.submit()
+        assertNotNull(vm.state.value.errorMessage)
+        assertEquals(false, called)
+    }
+
+    @Test
+    fun `login still accepts short legacy passwords`() = runTest {
+        setLoginResultForTest(Result.success(LoginResponse("t", "r", Fixtures.testUser)))
+        val vm = AuthViewModel()
+        vm.onLoginEmailChange("a@b.com")
+        vm.onLoginPasswordChange("abc")
+        vm.events.test {
+            vm.submit()
+            assertEquals(AuthEvent.Authenticated, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 }

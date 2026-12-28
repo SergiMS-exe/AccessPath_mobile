@@ -4,9 +4,9 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>es</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>AccessPath needs your location to show accessible routes nearby.</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>AccessPath needs your location to show accessible routes nearby and provide directions.</string>
+	<string>AccessPath usa tu ubicación, solo mientras la app está abierta, para mostrarte los sitios accesibles cercanos y calcular distancias. No se guarda ni se comparte.</string>
 </dict>
 </plist>

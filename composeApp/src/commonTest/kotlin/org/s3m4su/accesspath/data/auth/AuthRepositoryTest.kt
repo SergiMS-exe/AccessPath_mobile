@@ -71,20 +71,63 @@ class AuthRepositoryTest {
     }
 
     @Test
-    fun `logout clears state and removes access token from settings`() = runTest {
+    fun `tokens are stored in the secure storage and never in plain settings`() = runTest {
         AuthRepository.loginOverride = { _, _ ->
             Result.success(LoginResponse("t", "r", Fixtures.testUser))
         }
         AuthRepository.login("a@b.com", "1234")
         val settings = AuthRepository.settingsOverride as FakeSettings
-        assertTrue(settings.hasKey("auth_token"))
-
-        AuthRepository.logout()
-        assertEquals(AuthState.Unauthenticated, AuthRepository.state.value)
-        // Logout elimina todas las credenciales, incluido el refresh token.
+        val secure = AuthRepository.secureOverride as InMemorySecureStorage
+        assertEquals("t", secure.get("auth_token"))
+        assertEquals("r", secure.get("auth_refresh_token"))
         assertTrue(!settings.hasKey("auth_token"))
         assertTrue(!settings.hasKey("auth_refresh_token"))
         assertTrue(!settings.hasKey("auth_user"))
+    }
+
+    @Test
+    fun `legacy plain tokens are migrated without logging the user out`() = runTest {
+        val legacy = FakeSettings().apply {
+            putString("auth_token", "old-access")
+            putString("auth_refresh_token", "old-refresh")
+            putString("auth_user", """{"id":1,"code":"A","username":"ana","email":"a@b.com","created_at":"2026-01-01T00:00:00Z"}""")
+        }
+        val secure = InMemorySecureStorage()
+        AuthRepository.settingsOverride = legacy
+        AuthRepository.secureOverride = secure
+        AuthRepository.reset()
+
+        val s = AuthRepository.state.value
+        assertTrue(s is AuthState.Authenticated)
+        assertEquals("old-access", (s as AuthState.Authenticated).token)
+        assertEquals("old-refresh", AuthRepository.refreshToken)
+        assertEquals("old-access", secure.get("auth_token"))
+        // La copia en claro desaparece.
+        assertTrue(!legacy.hasKey("auth_token"))
+        assertTrue(!legacy.hasKey("auth_refresh_token"))
+        assertTrue(!legacy.hasKey("auth_user"))
+    }
+
+    @Test
+    fun `logout clears every credential and revokes the session on the server`() = runTest {
+        AuthRepository.loginOverride = { _, _ ->
+            Result.success(LoginResponse("t", "r", Fixtures.testUser))
+        }
+        AuthRepository.login("a@b.com", "1234")
+        val revoked = mutableListOf<String>()
+        AuthRepository.revokeOverride = { revoked += it }
+        val secure = AuthRepository.secureOverride as InMemorySecureStorage
+
+        AuthRepository.logout()
+
+        assertEquals(AuthState.Unauthenticated, AuthRepository.state.value)
+        assertNull(secure.get("auth_token"))
+        assertNull(secure.get("auth_refresh_token"))
+        assertNull(secure.get("auth_user"))
+        assertNull(AuthRepository.refreshToken)
+        // La revocacion corre en segundo plano (Dispatchers.Default).
+        repeat(50) { if (revoked.isEmpty()) kotlinx.coroutines.delay(20) }
+        assertEquals(listOf("r"), revoked)
     }
 
     @Test

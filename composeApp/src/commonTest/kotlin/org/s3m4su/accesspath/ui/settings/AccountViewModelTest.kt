@@ -1,0 +1,96 @@
+package org.s3m4su.accesspath.ui.settings
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.s3m4su.accesspath.data.api.AccountApi
+import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.auth.AuthState
+import org.s3m4su.accesspath.data.auth.LoginResponse
+import org.s3m4su.accesspath.test.FakeSettings
+import org.s3m4su.accesspath.test.Fixtures
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AccountViewModelTest {
+
+    @BeforeTest fun setup() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        AuthRepository.reset(FakeSettings())
+    }
+
+    @AfterTest fun teardown() {
+        Dispatchers.resetMain()
+        AccountApi.deleteOverride = null
+        AccountApi.exportOverride = null
+        AuthRepository.reset(FakeSettings())
+    }
+
+    private suspend fun loginAs() {
+        AuthRepository.loginOverride = { _, _ -> Result.success(LoginResponse("t", "r", Fixtures.testUser)) }
+        AuthRepository.login("a@b.com", "x")
+    }
+
+    @Test
+    fun `delete account requires the password`() = runTest {
+        var called = false
+        AccountApi.deleteOverride = { called = true; Result.success(Unit) }
+        val vm = AccountViewModel()
+        vm.deleteAccount("")
+        assertNotNull(vm.state.value.error)
+        assertEquals(false, called)
+    }
+
+    @Test
+    fun `delete account success clears the local session`() = runTest {
+        loginAs()
+        var sent: String? = null
+        AccountApi.deleteOverride = { sent = it; Result.success(Unit) }
+        val vm = AccountViewModel()
+        vm.deleteAccount("mi-clave-segura")
+        assertEquals("mi-clave-segura", sent)
+        assertEquals(AuthState.Unauthenticated, AuthRepository.state.value)
+        assertNull(AuthRepository.refreshToken)
+    }
+
+    @Test
+    fun `delete account failure keeps the session and shows the error`() = runTest {
+        loginAs()
+        AccountApi.deleteOverride = { Result.failure(RuntimeException("credenciales invalidas")) }
+        val vm = AccountViewModel()
+        vm.deleteAccount("mala")
+        assertTrue(AuthRepository.state.value is AuthState.Authenticated)
+        assertEquals("credenciales invalidas", vm.state.value.error)
+        assertEquals(false, vm.state.value.busy)
+    }
+
+    @Test
+    fun `export exposes the json to share and then consumes it`() = runTest {
+        AccountApi.exportOverride = { Result.success("""{"user":{}}""") }
+        val vm = AccountViewModel()
+        vm.requestExport()
+        assertEquals("""{"user":{}}""", vm.state.value.exportReady)
+        vm.consumeExport()
+        assertNull(vm.state.value.exportReady)
+    }
+
+    @Test
+    fun `change password validates length and confirmation locally`() = runTest {
+        val vm = AccountViewModel()
+        vm.changePassword("actual", "corta", "corta")
+        assertEquals("La contraseña nueva debe tener al menos 10 caracteres", vm.state.value.error)
+        vm.changePassword("actual", "una-clave-larga", "otra-distinta")
+        assertEquals("Las contraseñas nuevas no coinciden", vm.state.value.error)
+        vm.changePassword("", "una-clave-larga", "una-clave-larga")
+        assertEquals("Escribe tu contraseña actual", vm.state.value.error)
+    }
+}

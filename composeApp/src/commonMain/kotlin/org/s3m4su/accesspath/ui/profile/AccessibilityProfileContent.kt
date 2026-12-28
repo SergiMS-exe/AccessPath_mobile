@@ -21,6 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import org.s3m4su.accesspath.data.legal.LegalLinks
+import org.s3m4su.accesspath.ui.components.LabeledCheckbox
+import org.s3m4su.accesspath.ui.components.LegalLink
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -235,24 +238,62 @@ fun AccessibilityProfileContent(modifier: Modifier = Modifier) {
             }
         }
 
-        // Consentimiento explicito: guardar = consentir, con el texto delante.
-        Text(
-            text = "Al guardar aceptas que AccessPath use estas necesidades solo para " +
-                "personalizar preguntas y filtros. Nunca se muestran a otros usuarios " +
-                "ni se usan para otra cosa.",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textTertiary
-        )
+        // Informacion previa al consentimiento (finalidad, uso y retirada).
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = colors.surfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Antes de dar tu consentimiento",
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = colors.textPrimary
+                )
+                Text(
+                    text = "Estas necesidades pueden considerarse datos de salud, una categoría " +
+                        "especial de datos personales. Solo las usaremos para ordenar las preguntas " +
+                        "que te hacemos y para mostrarte qué sitios encajan contigo. Nunca se " +
+                        "muestran a otras personas ni se usan para otra cosa.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+                Text(
+                    text = "Puedes retirar tu consentimiento y borrar el perfil cuando quieras desde " +
+                        "esta pantalla; la app seguirá funcionando igual.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textSecondary
+                )
+                LegalLink("Política de privacidad", LegalLinks.PRIVACY)
+            }
+        }
         Spacer(modifier = Modifier.height(12.dp))
+
+        if (!state.hasConsent) {
+            LabeledCheckbox(
+                checked = state.consentChecked,
+                onCheckedChange = viewModel::onConsentChange,
+                label = "Doy mi consentimiento explícito para que AccessPath trate mis necesidades " +
+                    "de accesibilidad con esta finalidad."
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
 
         Button(
             onClick = { viewModel.save() },
-            enabled = !state.saving && state.selectedNeeds.isNotEmpty(),
+            enabled = state.canSave,
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
         ) {
-            Text(text = "Guardar y dar consentimiento", fontWeight = FontWeight.Medium)
+            Text(
+                text = if (state.hasConsent) "Guardar cambios" else "Guardar y dar consentimiento",
+                fontWeight = FontWeight.Medium
+            )
         }
 
         if (state.hasConsent) {
