@@ -62,6 +62,57 @@ El flujo de autenticacion es transparente para el usuario:
 - Si el token expira → Ktor lo renueva en silencio con el refresh token
 - Solo vuelve al login si han pasado mas de 30 dias sin abrir la app
 
+## Compilar con make (Android + iOS)
+
+El `flake.nix` incluye el mismo flujo que SplitApp: JDK 21 (para xcross),
+Android SDK 35, xcross (Swift/LLVM/Darwin SDK) y `make`. En NixOS los targets
+entran solos en el shell necesario (`NIX_AUTO=0` desactiva el salto).
+
+```bash
+make help          # todos los targets
+make versions      # JDK, Gradle, Kotlin, AGP, Compose MP y SDK
+make build         # APK debug (composeApp-debug.apk)
+make build-release # APK release (firmada si hay firma configurada)
+make test          # testDebugUnitTest
+make emulator      # crea/arranca el AVD ap35
+make run           # build + install + launch en el dispositivo/emulador
+make ios-ipa       # IPA unsigned en Linux/NixOS con xcross
+make ios-build     # build de simulador iOS en macOS con Xcode
+make ios-sim       # abre el simulador/proyecto iOS en macOS
+```
+
+`local.properties` se crea con `make env` (o automáticamente al compilar) y
+debe contener `API_BASE_URL`; es imprescindible también para compilar iOS.
+
+### Firma de release
+
+`make build-release` admite firma mediante variables de entorno
+`SIGNING_STORE_FILE(_BASE64)`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` y
+`SIGNING_KEY_PASSWORD`, mediante `composeApp/signing.properties` (ignorado por
+git) o con las claves `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`,
+`RELEASE_KEY_ALIAS` y `RELEASE_KEY_PASSWORD` de `local.properties`. Sin firma se
+genera un APK release `-unsigned`.
+
+### iOS en Linux/NixOS (xcross)
+
+En macOS con Xcode se abre `iosApp/iosApp.xcodeproj` (o se usa `make ios-build`
+/ `make ios-sim`). En Linux/NixOS se compila un `.ipa` **unsigned** con xcross
+(no requiere cuenta de Apple; sí un `Xcode.xip`):
+
+```bash
+# El Xcode.xip se pasa como argumento o con XCODE_XIP=/ruta/Xcode.xip
+make ios-ipa XCODE_XIP=/ruta/a/Xcode_27.1.xip
+
+# Equivalente con nix run (acepta --debug o --configuration debug)
+nix run .#ios-ipa -- /ruta/a/Xcode_27.1.xip
+nix run .#ios-ipa -- --debug /ruta/a/Xcode_27.1.xip
+```
+
+El resultado queda en `build/xcross-ios/` (`AccessPath.ipa`). Los estados
+mutables de xcross (Darwin SDK y Kotlin/Native) se guardan bajo `.cache/` del
+repo. También hay shell solo iOS: `nix develop .#ios` (con
+`xcross compose doctor/build`).
+
 ## Desarrollo
 
 No se necesita compilar el backend para trabajar en la UI: hay datos mock en `data/MockPlaces.kt`.

@@ -25,3 +25,6 @@ result-*
 
 # TMPDIR del shell de Nix (flake.nix)
 .cache/
+
+# Firma local
+**/signing.properties

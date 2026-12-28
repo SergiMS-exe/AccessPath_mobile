@@ -1,5 +1,6 @@
 import com.codingfeline.buildkonfig.compiler.FieldSpec
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -26,6 +27,13 @@ val apiBaseUrl: String = localProps.getProperty("API_BASE_URL")
         "Anade una linea con este formato:\n" +
         "  API_BASE_URL=https://tu-dominio.example.com"
     )
+
+// Firma de release: variables de entorno (CI), composeApp/signing.properties
+// o las claves historicas RELEASE_* de local.properties.
+val signingProps: Properties = Properties().apply {
+    val f = file("signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
 
 buildkonfig {
     packageName = "org.s3m4su.accesspath"
@@ -123,8 +131,10 @@ android {
         applicationId = "org.s3m4su.accesspath"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 1
-        versionName = "1.0"
+        val versionCodeFromProps = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+        val versionNameFromProps = (project.findProperty("versionName") as String?)
+        versionCode = versionCodeFromProps ?: 1
+        versionName = versionNameFromProps ?: "1.0"
 
     }
     packaging {
@@ -132,24 +142,52 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
-    // Firma del release: se toma de local.properties (gitignored) para no
-    // hardcodear credenciales ni usar la debug keystore en produccion.
-    // Propiedades esperadas: RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD,
-    // RELEASE_KEY_ALIAS, RELEASE_KEY_PASSWORD. Si no existen, assembleRelease
-    // genera un APK sin firmar (no publicable, pero la build no se rompe).
-    val releaseStorePath: String? = localProps.getProperty("RELEASE_STORE_FILE")
+    // Firma del release: variables de entorno (CI), composeApp/signing.properties
+    // (gitignored) o las claves historicas RELEASE_* de local.properties. Si no
+    // existe configuracion, assembleRelease genera un APK sin firmar sin romper
+    // la build.
     signingConfigs {
-        if (!releaseStorePath.isNullOrBlank()) {
-            create("release") {
-                storeFile = rootProject.file(releaseStorePath)
-                storePassword = localProps.getProperty("RELEASE_STORE_PASSWORD")
-                keyAlias = localProps.getProperty("RELEASE_KEY_ALIAS")
-                keyPassword = localProps.getProperty("RELEASE_KEY_PASSWORD")
+        create("release") {
+            val envStore = System.getenv("SIGNING_STORE_FILE")
+            val envStorePass = System.getenv("SIGNING_STORE_PASSWORD")
+            val envAlias = System.getenv("SIGNING_KEY_ALIAS")
+            val envKeyPass = System.getenv("SIGNING_KEY_PASSWORD")
+            val envStoreBase64 = System.getenv("SIGNING_STORE_FILE_BASE64")
+
+            if (!envStoreBase64.isNullOrBlank()) {
+                val decoded = Base64.getDecoder().decode(envStoreBase64)
+                val tmp = file("$buildDir/signing/release-keystore.jks")
+                tmp.parentFile.mkdirs()
+                tmp.outputStream().use { it.write(decoded) }
+                storeFile = tmp
+            } else if (!envStore.isNullOrBlank()) {
+                storeFile = file(envStore)
+            } else if (signingProps.getProperty("storeFile") != null) {
+                storeFile = file(signingProps.getProperty("storeFile"))
+            } else {
+                val releaseStorePath = localProps.getProperty("RELEASE_STORE_FILE")
+                if (!releaseStorePath.isNullOrBlank()) {
+                    storeFile = rootProject.file(releaseStorePath)
+                }
             }
+
+            storePassword = envStorePass
+                ?: signingProps.getProperty("storePassword")
+                ?: localProps.getProperty("RELEASE_STORE_PASSWORD")
+            keyAlias = envAlias
+                ?: signingProps.getProperty("keyAlias")
+                ?: localProps.getProperty("RELEASE_KEY_ALIAS")
+            keyPassword = envKeyPass
+                ?: signingProps.getProperty("keyPassword")
+                ?: localProps.getProperty("RELEASE_KEY_PASSWORD")
         }
     }
     buildTypes {
         getByName("release") {
+            signingConfig = signingConfigs.findByName("release")?.takeIf { cfg ->
+                cfg.storeFile != null && !cfg.storePassword.isNullOrBlank() &&
+                    !cfg.keyAlias.isNullOrBlank() && !cfg.keyPassword.isNullOrBlank()
+            }
             // R8 ofusca y elimina codigo no usado; tambien reduce recursos.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -157,7 +195,6 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
     compileOptions {
