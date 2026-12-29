@@ -7,6 +7,7 @@ import org.s3m4su.accesspath.data.accessibility.AnswerOption
 import org.s3m4su.accesspath.data.accessibility.AnswerOutcome
 import org.s3m4su.accesspath.data.accessibility.Confidence
 import org.s3m4su.accesspath.data.accessibility.Criterion
+import org.s3m4su.accesspath.data.accessibility.CriterionAnswer
 import org.s3m4su.accesspath.data.accessibility.CriterionScore
 import org.s3m4su.accesspath.data.accessibility.DimensionCatalog
 import org.s3m4su.accesspath.data.accessibility.DimensionScore
@@ -31,6 +32,12 @@ data class ConfidenceDto(
 )
 
 @Serializable
+data class CriterionAnswerDto(
+    val label: String = "",
+    @SerialName("short_label") val shortLabel: String = ""
+)
+
+@Serializable
 data class CriterionScoreDto(
     @SerialName("criterion_id") val criterionId: Long,
     val key: String,
@@ -46,7 +53,11 @@ data class CriterionScoreDto(
     @SerialName("n_favorable") val nFavorable: Int = 0,
     @SerialName("n_parcial") val nParcial: Int = 0,
     @SerialName("n_desfavorable") val nDesfavorable: Int = 0,
-    val confidence: ConfidenceDto = ConfidenceDto()
+    val confidence: ConfidenceDto = ConfidenceDto(),
+    // Campos nuevos y opcionales: tolera servidores antiguos.
+    @SerialName("short_label") val shortLabel: String = "",
+    val answer: CriterionAnswerDto? = null,
+    @SerialName("depends_on_criterion_id") val dependsOnCriterionId: Long? = null
 )
 
 @Serializable
@@ -86,7 +97,10 @@ fun CriterionScoreDto.toDomain() = CriterionScore(
     confidence = confidence.toDomain(),
     nFavorable = nFavorable,
     nParcial = nParcial,
-    nDesfavorable = nDesfavorable
+    nDesfavorable = nDesfavorable,
+    shortLabel = shortLabel,
+    answer = answer?.let { CriterionAnswer(label = it.label, shortLabel = it.shortLabel) },
+    dependsOnCriterionId = dependsOnCriterionId
 )
 
 fun DimensionScoreDto.toDomain() = DimensionScore(
@@ -122,7 +136,8 @@ data class AnswerOptionDto(
     @SerialName("exists_value") val existsValue: Boolean? = null,
     @SerialName("quality_value") val qualityValue: Int? = null,
     @SerialName("is_unsure") val isUnsure: Boolean = false,
-    val outcome: String? = null
+    val outcome: String? = null,
+    @SerialName("short_label") val shortLabel: String = ""
 )
 
 @Serializable
@@ -133,7 +148,8 @@ data class CriterionDto(
     val prompt: String,
     @SerialName("is_blocking") val isBlocking: Boolean = false,
     @SerialName("is_starter") val isStarter: Boolean = false,
-    val options: List<AnswerOptionDto> = emptyList()
+    val options: List<AnswerOptionDto> = emptyList(),
+    @SerialName("short_label") val shortLabel: String = ""
 )
 
 @Serializable
@@ -154,10 +170,11 @@ data class NextQuestionDto(
 
 fun AnswerOptionDto.toDomain() = AnswerOption(
     id, criterionId, label, existsValue, qualityValue, isUnsure,
-    outcome = AnswerOutcome.fromApi(outcome) ?: AnswerOutcome.fromLegacy(existsValue, qualityValue, isUnsure)
+    outcome = AnswerOutcome.fromApi(outcome) ?: AnswerOutcome.fromLegacy(existsValue, qualityValue, isUnsure),
+    shortLabel = shortLabel
 )
 
-fun CriterionDto.toDomain() = Criterion(id, dimensionId, key, prompt, isBlocking, isStarter)
+fun CriterionDto.toDomain() = Criterion(id, dimensionId, key, prompt, isBlocking, isStarter, shortLabel)
 
 fun DimensionDto.toDomain() = DimensionCatalog(
     id = id,

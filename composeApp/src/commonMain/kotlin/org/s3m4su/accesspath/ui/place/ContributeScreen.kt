@@ -47,6 +47,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.SubmissionPhoto
@@ -76,6 +80,10 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
  * pantalla unica "Cuenta tu experiencia": respuestas, comentario y fotos.
  */
 enum class ContributeEntry { Rating, Comment, Photo }
+
+/** Preguntas que se ofrecen al empezar; se pueden pedir mas de 3 en 3. */
+private const val INITIAL_QUESTIONS = 5
+private const val MORE_QUESTIONS = 3
 
 /**
  * Pantalla unica "Cuenta tu experiencia": respuestas (una pregunta a la vez,
@@ -107,7 +115,36 @@ fun ContributeScreen(
     }
 
     val question = state.question
-    val noMoreQuestions = !state.loading && question?.criterion == null
+    var shownQuestions by remember(place.id) { mutableStateOf(INITIAL_QUESTIONS) }
+    val answeredInSession = state.sessionAnsweredCount
+    val hasMoreQuestions = question?.criterion != null
+    val questionActive = !state.loading && hasMoreQuestions && answeredInSession < shownQuestions
+    val finishedBatch = !state.loading && answeredInSession > 0 &&
+        (answeredInSession >= shownQuestions || !hasMoreQuestions)
+    val noQuestions = !state.loading && !hasMoreQuestions && answeredInSession == 0
+
+    // Inicio del lote actual: 0 para las 5 primeras; luego lotes de 3.
+    val batchStart = if (shownQuestions <= INITIAL_QUESTIONS) {
+        0
+    } else {
+        val batch = ((shownQuestions - INITIAL_QUESTIONS) + MORE_QUESTIONS - 1) / MORE_QUESTIONS
+        INITIAL_QUESTIONS + (batch - 1) * MORE_QUESTIONS
+    }
+    val batchTotal = shownQuestions - batchStart
+    val answeredInBatch = (answeredInSession - batchStart).coerceIn(0, batchTotal)
+    val progressTotal = if (!hasMoreQuestions && answeredInSession > 0) {
+        maxOf(1, answeredInBatch)
+    } else {
+        batchTotal
+    }
+    val currentQuestionNumber = (answeredInSession - batchStart + 1).coerceIn(1, progressTotal)
+    val questionPhase = when {
+        showQuestionLoading -> "loading"
+        finishedBatch -> "finished"
+        noQuestions -> "empty"
+        questionActive -> "question"
+        else -> "empty"
+    }
 
     Box(modifier = modifier.fillMaxSize().background(colors.background)) {
         Column(
@@ -237,7 +274,7 @@ fun ContributeScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp)
                                 )
-                                Text(text = "Deshacer", fontWeight = FontWeight.Medium)
+                                Text(text = "Cambiar la respuesta anterior", fontWeight = FontWeight.Medium)
                             }
                         }
                     }
@@ -247,10 +284,10 @@ fun ContributeScreen(
 
             // Zona de pregunta: siempre en la misma posicion.
             AnimatedContent(
-                targetState = Triple(showQuestionLoading, question?.criterion?.id, noMoreQuestions),
+                targetState = Triple(showQuestionLoading, question?.criterion?.id, questionPhase),
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "question"
-            ) { (loading, _, finished) ->
+            ) { (loading, _, phase) ->
                 when {
                     loading -> {
                         SkeletonLayout(
@@ -290,7 +327,39 @@ fun ContributeScreen(
                             }
                         }
                     }
-                    finished -> {
+                    phase == "finished" -> {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "Has contestado ${state.sessionDefinedCount} " +
+                                        "pregunta${if (state.sessionDefinedCount == 1) "" else "s"}. Gracias.",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = colors.textPrimary
+                                )
+                                if (hasMoreQuestions) {
+                                    OutlinedButton(
+                                        onClick = { shownQuestions += MORE_QUESTIONS },
+                                        modifier = Modifier.heightIn(min = 48.dp),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            contentColor = colors.primary
+                                        )
+                                    ) {
+                                        Text(text = "Responder 3 más", fontWeight = FontWeight.Medium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    phase == "empty" -> {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = colors.surfaceVariant,
@@ -318,6 +387,17 @@ fun ContributeScreen(
                         val criterion = question?.criterion
                         if (criterion != null) {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(
+                                    text = "Pregunta $currentQuestionNumber de $progressTotal",
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 24.sp
+                                    ),
+                                    color = colors.textSecondary,
+                                    modifier = Modifier.semantics {
+                                        liveRegion = LiveRegionMode.Polite
+                                    }
+                                )
                                 Text(
                                     text = criterion.prompt,
                                     style = MaterialTheme.typography.headlineSmall,

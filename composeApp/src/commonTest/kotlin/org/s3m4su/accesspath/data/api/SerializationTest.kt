@@ -163,4 +163,25 @@ class SerializationTest {
         val d = json.decodeFromString<PlaceDetailDto>(raw)
         assertEquals(false, d.hasMySubmission)
     }
+
+    @Test
+    fun `CriterionScoreDto maps short_label, answer and depends_on_criterion_id`() {
+        val raw = """{"criterion_id":1,"key":"k","prompt":"p","short_label":"Entrada","answer":{"label":"Entrada sin escalon","short_label":"Sin escalon"},"depends_on_criterion_id":9}"""
+        val d = json.decodeFromString<CriterionScoreDto>(raw)
+        val domain = d.toDomain()
+        assertEquals("Entrada", domain.shortLabel)
+        assertEquals("Sin escalon", domain.answer?.shortLabel)
+        assertEquals("Entrada sin escalon", domain.answer?.label)
+        assertEquals(9L, domain.dependsOnCriterionId)
+    }
+
+    @Test
+    fun `CriterionScoreDto defaults new fields with an old server`() {
+        val raw = """{"criterion_id":1,"key":"k","prompt":"p"}"""
+        val d = json.decodeFromString<CriterionScoreDto>(raw)
+        val domain = d.toDomain()
+        assertEquals("", domain.shortLabel)
+        assertEquals(null, domain.answer)
+        assertEquals(null, domain.dependsOnCriterionId)
+    }
 }

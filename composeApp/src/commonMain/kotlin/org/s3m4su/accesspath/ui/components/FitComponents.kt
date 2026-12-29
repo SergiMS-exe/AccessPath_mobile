@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import org.s3m4su.accesspath.data.accessibility.fitDisplayLabel
 import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.FitItemDto
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
@@ -65,13 +66,8 @@ private fun fitVisual(result: String?): FitVisual {
     }
 }
 
-private fun fitFallbackLabel(result: String?): String = when (result) {
-    "encaja" -> "Encaja contigo"
-    "con_reservas" -> "Con reservas"
-    "no_encaja" -> "No encaja"
-    "faltan_datos" -> "Faltan datos"
-    else -> "Sin resultado"
-}
+private fun fitBadgeLabel(fit: FitDto): String =
+    fitDisplayLabel(fit) ?: "Sin resultado"
 
 private fun levelText(level: String): String = when (level) {
     "imprescindible" -> "imprescindible"
@@ -106,7 +102,7 @@ fun FitBadge(
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "Apto para mí: ${fit.label ?: fitFallbackLabel(fit.result)}",
+                text = "Apto para mí: ${fitBadgeLabel(fit)}",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = visual.color
@@ -205,7 +201,7 @@ fun FitCard(
                     modifier = Modifier.size(22.dp)
                 )
                 Text(
-                    text = fit.label ?: fitFallbackLabel(fit.result),
+                    text = fitBadgeLabel(fit),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
                     color = visual.color
@@ -216,7 +212,7 @@ fun FitCard(
                 FitItemList(title = "Lo que falla", items = fit.failed, showLevel = true)
             }
             if (fit.reservations.isNotEmpty()) {
-                FitItemList(title = "Con reservas", items = fit.reservations, showLevel = true)
+                FitItemList(title = "Con salvedades", items = fit.reservations, showLevel = true)
             }
             if (fit.met.isNotEmpty()) {
                 FitItemList(title = "Lo que se cumple", items = fit.met, showLevel = false)

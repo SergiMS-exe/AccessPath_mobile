@@ -1,23 +1,19 @@
 package org.s3m4su.accesspath.ui.place
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,6 +27,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
@@ -41,6 +38,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RateReview
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,40 +61,62 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.accessibility.CriterionScore
 import org.s3m4su.accesspath.data.accessibility.DimensionScore
+import org.s3m4su.accesspath.data.accessibility.MyAnswer
 import org.s3m4su.accesspath.data.accessibility.MySubmission
 import org.s3m4su.accesspath.data.accessibility.PlaceSubmission
+import org.s3m4su.accesspath.data.accessibility.blockingLines
+import org.s3m4su.accesspath.data.accessibility.criterionAnswer
+import org.s3m4su.accesspath.data.accessibility.criterionName
+import org.s3m4su.accesspath.data.accessibility.fitDisplayLabel
+import org.s3m4su.accesspath.data.accessibility.fitLines
+import org.s3m4su.accesspath.data.accessibility.fitResultState
+import org.s3m4su.accesspath.data.accessibility.sectionSummary
+import org.s3m4su.accesspath.data.accessibility.sectionsToOpen
+import org.s3m4su.accesspath.data.accessibility.visibleCriteria
+import org.s3m4su.accesspath.data.api.FitDto
+import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.map.MapViewWithMarkers
 import org.s3m4su.accesspath.map.openInGoogleMaps
-import org.s3m4su.accesspath.ui.components.FitCard
 import org.s3m4su.accesspath.ui.components.GalleryPhoto
 import org.s3m4su.accesspath.ui.components.PhotoGallery
 import org.s3m4su.accesspath.ui.components.PhotoLightbox
+import org.s3m4su.accesspath.ui.components.PlacePin
 import org.s3m4su.accesspath.ui.components.RemotePhoto
 import org.s3m4su.accesspath.ui.components.ReportBlockActions
 import org.s3m4su.accesspath.ui.components.SkeletonBlock
 import org.s3m4su.accesspath.ui.components.SkeletonLayout
-import org.s3m4su.accesspath.ui.components.getColor
+import org.s3m4su.accesspath.ui.components.markerColor
 import org.s3m4su.accesspath.ui.components.rememberDelayedLoading
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /**
- * Detalle de un lugar (consumo). En la ficha: mini-semaforo por dimension (un
- * vistazo, sin colapsar a un unico estado global) y acceso al desglose completo
- * en un popup que prioriza las dimensiones relevantes para el perfil del
- * usuario. Debajo, "Que cuenta la gente" ya visible sin scroll infinito.
- * Nada de medias ni numeros globales.
+ * Detalle de un lugar (consumo). En la ficha: tarjeta unica de accesibilidad
+ * (veredicto de "Apto para mi" si hay perfil y lineas por estado) y acceso al
+ * desglose completo a pantalla completa con secciones plegables. Debajo,
+ * "Que cuenta la gente" ya visible sin scroll infinito. Nada de medias ni
+ * numeros globales.
  */
 @Composable
 fun PlaceDetailScreen(
@@ -111,6 +131,8 @@ fun PlaceDetailScreen(
     val colors = AccessPathTheme.colors
     val viewModel: PlaceDetailViewModel = viewModel(key = "place-detail-${place.id}") { PlaceDetailViewModel() }
     val state by viewModel.state.collectAsState()
+    val authState by AuthRepository.state.collectAsState()
+    val hasSession = authState is AuthState.Authenticated
     val showSkeleton = rememberDelayedLoading(state.loading)
 
     // Recargar al entrar (tambien al volver de Contribute, para ver el semaforo actualizado).
@@ -215,26 +237,19 @@ fun PlaceDetailScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 2) Mini-semaforo separado visualmente de la direccion. Si tiene
-                //    mas de 4 dimensiones, se muestra colapsado con "Ver mas";
-                //    el "Ver detalle" del pie abre el popup con el desglose.
-                MiniSemaforoCard(
+                // 2) Tarjeta unica de accesibilidad: veredicto de "Apto para mi"
+                //    (si hay perfil) y lineas del semaforo, con acceso al
+                //    desglose completo a pantalla completa.
+                AccessibilityCard(
                     dimensions = dimensions,
+                    fit = state.fit,
+                    hasSession = hasSession,
                     loading = state.loading,
                     showSkeleton = showSkeleton,
-                    onOpenDetail = { showAccessibilityDialog = true }
+                    onOpenDetail = { showAccessibilityDialog = true },
+                    onOpenProfile = onOpenProfile,
+                    onContribute = { onContribute(place, ContributeEntry.Rating) }
                 )
-
-                // 2b) "Apto para mi": resultado personalizado segun el perfil.
-                state.fit?.let { fit ->
-                    Spacer(modifier = Modifier.height(12.dp))
-                    FitCard(
-                        fit = fit,
-                        onOpenProfile = onOpenProfile,
-                        onOpenPriorities = onOpenPriorities,
-                        onContribute = { onContribute(place, ContributeEntry.Rating) }
-                    )
-                }
 
                 // 3) Descripcion (si existe), tambien en su propia tarjeta.
                 (detail?.description ?: place.description)?.takeIf { it.isNotBlank() }?.let { description ->
@@ -387,10 +402,31 @@ fun PlaceDetailScreen(
     }
 
     if (showAccessibilityDialog) {
+        val criterionPhotos = remember(detail) {
+            detail?.submissions.orEmpty().flatMap { submission ->
+                submission.photos.map { photo ->
+                    CriterionPhoto(
+                        url = photo.url,
+                        label = photo.suggestedSlot,
+                        contributionId = photo.contributionId
+                    )
+                }
+            }
+        }
         AccessibilityDetailDialog(
             dimensions = dimensions,
-            userNeeds = state.userNeeds,
-            onDismiss = { showAccessibilityDialog = false }
+            fit = state.fit,
+            photos = criterionPhotos,
+            myAnswers = mySubmission?.answers.orEmpty(),
+            onDismiss = { showAccessibilityDialog = false },
+            onOpenPriorities = onOpenPriorities,
+            onPhotoClick = { url ->
+                val target = galleryPhotos.indexOfFirst { it.url == url }
+                if (target >= 0) {
+                    showAccessibilityDialog = false
+                    lightboxIndex = target
+                }
+            }
         )
     }
 
@@ -495,170 +531,230 @@ private fun LocationCard(
 }
 
 /**
- * Tarjeta del mini-semaforo por dimension. Si hay mas de 4 dimensiones con
- * datos, se muestra colapsada con un pie "Ver mas (N)"; al expandir, todas +
- * "Ver menos". Al pie, fuera del bloque colapsable, un enlace "Ver detalle"
- * abre el popup con el desglose completo (reemplaza al antiguo boton inferior
- * de la pantalla). Mantiene la misma jerarquia visual que AddressCard para
- * que las dos tarjetas "informativas" (direccion y semaforo) vivan al mismo
- * nivel.
+ * Tarjeta unica de accesibilidad de la ficha: une el veredicto de "Apto para
+ * mi" (si hay perfil) y el resumen del semaforo en una sola pieza. Sin datos
+ * avisa y ofrece contar la experiencia.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MiniSemaforoCard(
+private fun AccessibilityCard(
     dimensions: List<DimensionScore>,
+    fit: FitDto?,
+    hasSession: Boolean,
     loading: Boolean,
     showSkeleton: Boolean,
-    onOpenDetail: () -> Unit
+    onOpenDetail: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onContribute: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val colors = AccessPathTheme.colors
-    val withData = dimensions.filter { it.state != AccessibilityState.NO_DATA }
-
-    val collapsible = withData.size > COLLAPSED_THRESHOLD
-    var expanded by remember(withData.size) { mutableStateOf(!collapsible) }
-    val visible = if (expanded) withData else withData.take(COLLAPSED_THRESHOLD)
-    val hidden = withData.size - visible.size
-    val canOpenDetail = !loading && dimensions.isNotEmpty()
+    val hasAnyData = remember(dimensions) {
+        dimensions.any { dimension ->
+            visibleCriteria(dimension).any { it.state != AccessibilityState.NO_DATA }
+        }
+    }
+    val fitAvailable = fit?.available == true
+    val verdictState = if (fitAvailable) fit?.result?.let { fitResultState(it) } else null
+    val title = if (fitAvailable && fit?.result != null) {
+        fitDisplayLabel(fit) ?: "Accesibilidad"
+    } else {
+        "Accesibilidad"
+    }
+    val lines = remember(dimensions, fit, hasAnyData) {
+        when {
+            !hasAnyData -> emptyList()
+            fit != null && fit.available -> fitLines(fit, dimensions)
+            else -> blockingLines(dimensions)
+        }
+    }
+    val invite = if (hasSession && fit != null && !fit.available) {
+        if (fit.reason == "no_consent") {
+            "Si lo deseas, activa tu perfil de necesidades (opcional) para ver si este sitio encaja contigo."
+        } else {
+            "Elige tus necesidades en tu perfil para ver si este sitio encaja contigo."
+        }
+    } else {
+        null
+    }
+    val isLoadingEmpty = (loading || showSkeleton) && dimensions.isEmpty()
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = colors.surface,
         tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            when {
-                (loading && dimensions.isEmpty()) || (showSkeleton && dimensions.isEmpty()) -> {
-                    SkeletonLayout(
-                        show = showSkeleton,
-                        loadingLabel = "Cargando accesibilidad",
-                        modifier = Modifier.fillMaxWidth()
+            if (isLoadingEmpty) {
+                SkeletonLayout(
+                    show = showSkeleton,
+                    loadingLabel = "Cargando accesibilidad",
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            repeat(3) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    SkeletonBlock(
-                                        modifier = Modifier.size(10.dp),
-                                        shape = CircleShape
-                                    )
-                                    SkeletonBlock(
-                                        modifier = Modifier.width(56.dp).height(16.dp)
-                                    )
-                                }
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.6f).height(24.dp))
+                        repeat(2) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SkeletonBlock(modifier = Modifier.size(12.dp), shape = CircleShape)
+                                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(17.dp))
                             }
                         }
                     }
                 }
-                withData.isEmpty() -> {
-                    MiniSemaforoItem(name = "Sin datos aún", state = AccessibilityState.NO_DATA)
+            } else if (!hasAnyData) {
+                Text(
+                    text = "Aún no hay datos de accesibilidad",
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 24.sp,
+                        lineHeight = 29.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Button(
+                    onClick = onContribute,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Text(
+                        text = "Contar mi experiencia",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
-                else -> {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        visible.forEach { dimension ->
-                            MiniSemaforoItem(
-                                name = dimension.name,
-                                state = dimension.state,
-                                nContributions = dimension.nContributions
-                            )
-                        }
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    verdictState?.let { state ->
+                        PlacePin(state = state, width = 22.dp)
                     }
-
-                    if (collapsible) {
-                        TextButton(
-                            onClick = { expanded = !expanded },
-                            modifier = Modifier.fillMaxWidth()
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 24.sp,
+                            lineHeight = 29.sp
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    lines.forEach { line ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = if (expanded) "Ver menos" else "Ver mas ($hidden)",
-                                fontWeight = FontWeight.Medium,
-                                color = colors.primary
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 7.dp)
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(line.state.markerColor())
                             )
-                            Icon(
-                                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                contentDescription = null,
-                                tint = colors.primary,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = line.state.label,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 22.sp
+                                    ),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = line.text,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = 17.sp,
+                                        lineHeight = 23.sp
+                                    ),
+                                    color = colors.textSecondary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // Pie de la tarjeta: abre el popup con el desglose completo.
-            // Va siempre, aunque el bloque "Ver mas/menos" este colapsado, para
-            // que la pista de "hay mas detalle debajo" no quede oculta.
-            TextButton(
-                onClick = onOpenDetail,
-                enabled = canOpenDetail,
-                modifier = Modifier.fillMaxWidth()
+            if (invite != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = colors.line)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = invite,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 21.sp
+                    ),
+                    color = colors.textSecondary
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(role = Role.Button, onClick = onOpenProfile),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Ir a mi perfil de accesibilidad",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        textDecoration = TextDecoration.Underline
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(
+                        enabled = !loading,
+                        role = Role.Button,
+                        onClick = onOpenDetail
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Ver detalle",
-                    fontWeight = FontWeight.Medium,
-                    color = if (canOpenDetail) colors.primary else colors.textTertiary
+                    text = "Ver toda la accesibilidad",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (loading) colors.textTertiary else colors.primary
                 )
                 Icon(
-                    imageVector = Icons.Filled.ExpandMore,
+                    imageVector = Icons.Filled.ChevronRight,
                     contentDescription = null,
-                    tint = if (canOpenDetail) colors.primary else colors.textTertiary,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (loading) colors.textTertiary else colors.primary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun MiniSemaforoItem(
-    name: String,
-    state: AccessibilityState,
-    nContributions: Int = 0
-) {
-    val colors = AccessPathTheme.colors
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(state.getColor())
-        )
-        Text(
-            text = name,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
-            color = colors.textPrimary
-        )
-        Text(
-            text = state.label,
-            style = MaterialTheme.typography.labelMedium,
-            color = state.getColor()
-        )
-        // Conteo de valoraciones que sustentan el estado. Refuerza la veracidad
-        // visual: un "Accesible" con 12 valoraciones pesa mas que uno con 1.
-        if (nContributions > 0) {
-            Text(
-                text = "· $nContributions ${if (nContributions == 1) "valoracion" else "valoraciones"}",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textTertiary
-            )
         }
     }
 }
@@ -686,265 +782,442 @@ private fun DescriptionCard(description: String) {
     }
 }
 
-/** Numero de dimensiones que se muestran por defecto antes de poder plegar. */
-private const val COLLAPSED_THRESHOLD = 4
+private val MONTHS_ES = listOf(
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+)
+
+private data class CriterionPhoto(
+    val url: String,
+    val label: String?,
+    val contributionId: Long?
+)
+
+private fun dayMonth(raw: String?): String? {
+    if (raw.isNullOrBlank()) return null
+    val parts = raw.take(10).split("-")
+    if (parts.size != 3) return null
+    if (parts[0].length != 4 || parts[0].toIntOrNull() == null) return null
+    val month = parts[1].toIntOrNull() ?: return null
+    val day = parts[2].toIntOrNull() ?: return null
+    if (month !in 1..12 || day !in 1..31) return null
+    return "$day de ${MONTHS_ES[month - 1]}"
+}
+
+private fun normalizePhotoLabel(raw: String?): String? = when (raw?.trim()?.lowercase()) {
+    "entrada", "entrance" -> "entrada"
+    "aseo", "toilet", "bathroom" -> "aseo"
+    "rampa", "ramp" -> "rampa"
+    "ascensor", "elevator", "lift" -> "ascensor"
+    "interior", "indoor", "inside" -> "interior"
+    "otra", "other", "bar" -> "otra"
+    else -> null
+}
+
+private fun photoCriterionKey(raw: String?): String? = when (normalizePhotoLabel(raw)) {
+    "entrada", "rampa" -> "acceso.entrada"
+    "aseo" -> "aseos.existe"
+    "ascensor" -> "movilidad_interior.ascensor"
+    "interior" -> "movilidad_interior.circulacion"
+    else -> null
+}
+
+private fun photosForCriterion(
+    criterion: CriterionScore,
+    photos: List<CriterionPhoto>,
+    myAnswers: List<MyAnswer>
+): List<CriterionPhoto> {
+    val ownContributions = myAnswers
+        .filter { it.criterionId == criterion.criterionId }
+        .map { it.contributionId }
+        .toSet()
+    return photos.filter { photo ->
+        if (photo.contributionId != null && photo.contributionId in ownContributions) {
+            return@filter true
+        }
+        photoCriterionKey(photo.label) == criterion.key
+    }
+}
 
 /**
- * Popup con el desglose completo. Si el usuario tiene perfil, primero las
- * dimensiones relevantes para sus necesidades ("Para ti") y el resto plegado
- * tras "Ver el resto". Sin perfil, todas por igual.
+ * Pantalla completa "Toda la accesibilidad": dimensiones en orden de la API,
+ * secciones plegables que abren solas las que tienen una pega para la persona.
  */
 @Composable
 private fun AccessibilityDetailDialog(
     dimensions: List<DimensionScore>,
-    userNeeds: Set<String>,
-    onDismiss: () -> Unit
+    fit: FitDto?,
+    photos: List<CriterionPhoto>,
+    myAnswers: List<MyAnswer>,
+    onDismiss: () -> Unit,
+    onOpenPriorities: () -> Unit,
+    onPhotoClick: (String) -> Unit
 ) {
     val colors = AccessPathTheme.colors
-
-    // Una dimension es relevante si algun criterio suyo casa con las necesidades.
-    val (relevant, others) = remember(dimensions, userNeeds) {
-        if (userNeeds.isEmpty()) dimensions to emptyList()
-        else dimensions.partition { dim ->
-            dim.criteria.any { cr -> cr.profileTags.any { it in userNeeds } }
-        }
+    val visibleDimensions = remember(dimensions) {
+        dimensions
+            .map { dimension -> dimension.copy(criteria = visibleCriteria(dimension)) }
+            .filter { it.criteria.isNotEmpty() }
     }
-    var showOthers by remember { mutableStateOf(relevant.isEmpty()) }
+    var expanded by remember(dimensions, fit) {
+        mutableStateOf(sectionsToOpen(fit, visibleDimensions))
+    }
+    val allOpen = visibleDimensions.isNotEmpty() &&
+        visibleDimensions.all { it.dimensionId in expanded }
 
-    Dialog(onDismissRequest = onDismiss) {
+    val lastDataRaw = remember(dimensions, fit) {
+        val dates = dimensions
+            .flatMap { it.criteria }
+            .mapNotNull { it.confidence.lastContributionAt }
+        (dates + listOfNotNull(fit?.lastDataAt)).maxOrNull()
+    }
+    val lastDataText = remember(lastDataRaw) { dayMonth(lastDataRaw) }
+    val footerText = if (lastDataText != null) {
+        "Último dato: $lastDataText. Es orientativo, confírmalo con el sitio antes de ir."
+    } else {
+        "Es orientativo, confírmalo con el sitio antes de ir."
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = colors.background,
-            modifier = Modifier.fillMaxWidth()
+            color = colors.surface,
+            modifier = Modifier.fillMaxSize()
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp)
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Accesibilidad en detalle",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary
+                        text = "Toda la accesibilidad",
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontSize = 24.sp,
+                            lineHeight = 29.sp
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.textPrimary,
+                        modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDismiss) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, colors.lineStrong),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = colors.surface,
+                            contentColor = colors.textPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Cerrar",
-                            tint = colors.iconTint
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Cerrar",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 16.sp,
+                                lineHeight = 20.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
 
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp)
                 ) {
-                    if (userNeeds.isNotEmpty() && relevant.isNotEmpty()) {
-                        Text(
-                            text = "Para ti",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.primary
-                        )
-                    }
-                    relevant.forEach { dimension ->
-                        DimensionSemaforoCard(dimension = dimension)
-                    }
-
-                    if (others.isNotEmpty()) {
-                        if (!showOthers) {
-                            TextButton(
-                                onClick = { showOthers = true },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = "Ver el resto (${others.size})",
-                                    fontWeight = FontWeight.Medium,
-                                    color = colors.primary
-                                )
-                            }
-                        } else {
+                    if (visibleDimensions.isEmpty()) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = colors.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                text = "Resto de dimensiones",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.textSecondary
+                                text = "Este sitio todavía no tiene datos de accesibilidad.",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 17.sp,
+                                    lineHeight = 24.sp
+                                ),
+                                color = colors.textSecondary,
+                                modifier = Modifier.padding(16.dp)
                             )
-                            others.forEach { dimension ->
-                                DimensionSemaforoCard(dimension = dimension)
-                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .heightIn(min = 44.dp)
+                                .clickable(role = Role.Button) {
+                                    expanded = if (allOpen) {
+                                        emptySet()
+                                    } else {
+                                        visibleDimensions.map { it.dimensionId }.toSet()
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = if (allOpen) "Cerrar todo" else "Abrir todo",
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    fontSize = 17.sp,
+                                    lineHeight = 22.sp
+                                ),
+                                color = colors.primary,
+                                textDecoration = TextDecoration.Underline
+                            )
+                        }
+                        visibleDimensions.forEach { dimension ->
+                            AccessibilitySection(
+                                dimension = dimension,
+                                expanded = dimension.dimensionId in expanded,
+                                photos = photos,
+                                myAnswers = myAnswers,
+                                onToggle = {
+                                    expanded = if (dimension.dimensionId in expanded) {
+                                        expanded - dimension.dimensionId
+                                    } else {
+                                        expanded + dimension.dimensionId
+                                    }
+                                },
+                                onPhotoClick = onPhotoClick
+                            )
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-    }
-}
+                    Spacer(modifier = Modifier.height(16.dp))
+                    HorizontalDivider(color = colors.line)
+                    Spacer(modifier = Modifier.height(16.dp))
 
-/**
- * Tarjeta de una dimension: semaforo (texto + color) y desglose expandible
- * criterio a criterio con conteos, conflicto y ultima valoracion.
- */
-@Composable
-private fun DimensionSemaforoCard(dimension: DimensionScore) {
-    val colors = AccessPathTheme.colors
-    var expanded by remember { mutableStateOf(false) }
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded }
-                    .padding(16.dp)
-                    .heightIn(min = 32.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = dimension.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary
+                        text = footerText,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 17.sp,
+                            lineHeight = 24.sp
+                        ),
+                        color = colors.textSecondary
                     )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button) {
+                                onDismiss()
+                                onOpenPriorities()
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(dimension.state.getColor())
-                        )
                         Text(
-                            text = dimension.state.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = dimension.state.getColor()
+                            text = "Cambiar mis prioridades",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = 17.sp,
+                                lineHeight = 22.sp
+                            ),
+                            color = colors.primary,
+                            textDecoration = TextDecoration.Underline
                         )
-                        if (dimension.nContributions > 0) {
-                            Text(
-                                text = "· ${dimension.nContributions} " +
-                                    if (dimension.nContributions == 1) "valoracion" else "valoraciones",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textTertiary
-                            )
-                        }
-                        if (dimension.conflict) {
-                            Text(
-                                text = "Opiniones divididas",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textTertiary
-                            )
-                        }
                     }
-                }
-                Icon(
-                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (expanded) "Ocultar detalle" else "Ver detalle",
-                    tint = colors.iconTint
-                )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    dimension.criteria.forEach { criterion ->
-                        CriterionRow(criterion = criterion)
-                    }
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
     }
 }
 
-/** Fila de un criterio: prompt, punto de color + etiqueta, y confianza. */
 @Composable
-private fun CriterionRow(criterion: CriterionScore) {
+private fun AccessibilitySection(
+    dimension: DimensionScore,
+    expanded: Boolean,
+    photos: List<CriterionPhoto>,
+    myAnswers: List<MyAnswer>,
+    onToggle: () -> Unit,
+    onPhotoClick: (String) -> Unit
+) {
     val colors = AccessPathTheme.colors
+    val summary = remember(dimension) { sectionSummary(dimension) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = colors.line)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 76.dp)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .semantics(mergeDescendants = true) {
+                    stateDescription = if (expanded) "abierta" else "cerrada"
+                }
+                .padding(vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = dimension.name,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 24.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(summary.state.markerColor())
+                    )
+                    Text(
+                        text = summary.text,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 16.sp,
+                            lineHeight = 22.sp
+                        ),
+                        color = colors.textSecondary
+                    )
+                }
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                contentDescription = null,
+                tint = colors.textSecondary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                dimension.criteria.forEach { criterion ->
+                    CriterionDetailRow(
+                        criterion = criterion,
+                        photos = photos,
+                        myAnswers = myAnswers,
+                        onPhotoClick = onPhotoClick
+                    )
+                }
+            }
+        }
+    }
+}
 
+@Composable
+private fun CriterionDetailRow(
+    criterion: CriterionScore,
+    photos: List<CriterionPhoto>,
+    myAnswers: List<MyAnswer>,
+    onPhotoClick: (String) -> Unit
+) {
+    val colors = AccessPathTheme.colors
+    val name = criterionName(criterion)
+    val answer = criterionAnswer(criterion)
+    val stateLabel = criterion.state.label
+    val rowDescription = if (answer != null) {
+        "$name: $answer ($stateLabel)"
+    } else {
+        "$name: $stateLabel"
+    }
+    val matchingPhotos = remember(criterion.criterionId, criterion.key, photos, myAnswers) {
+        photosForCriterion(criterion, photos, myAnswers)
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceVariant)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(vertical = 6.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clearAndSetSemantics { contentDescription = rowDescription },
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = criterion.prompt,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary,
+                text = name,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 17.sp,
+                    lineHeight = 24.sp
+                ),
+                color = colors.textSecondary,
                 modifier = Modifier.weight(1f)
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = answer ?: stateLabel,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 24.sp
+                    ),
+                    color = colors.textPrimary,
+                    textAlign = TextAlign.End
+                )
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(12.dp)
                         .clip(CircleShape)
-                        .background(criterion.state.getColor())
-                )
-                Text(
-                    text = criterion.state.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = criterion.state.getColor()
+                        .background(criterion.state.markerColor())
                 )
             }
         }
-
-        // Confianza: eje separado, informativo. No altera el color.
-        val confidence = criterion.confidence
-        val parts = buildList {
-            if (confidence.nDefined > 0) add("${confidence.nDefined} respuesta${if (confidence.nDefined == 1) "" else "s"}")
-            if (confidence.nUnsure > 0) add("${confidence.nUnsure} no lo sabía${if (confidence.nUnsure == 1) "" else "n"}")
-            if (criterion.conflict) add("opiniones divididas")
-            confidence.lastContributionAt?.let { add("última valoración: ${it.take(10)}") }
-        }
-        if (parts.isNotEmpty()) {
+        if (criterion.conflict) {
             Text(
-                text = parts.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textTertiary
+                text = "Opiniones divididas",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 20.sp
+                ),
+                color = colors.textSecondary,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
             )
+        }
+        if (matchingPhotos.isNotEmpty()) {
+            val count = matchingPhotos.size
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                TextButton(
+                    onClick = { onPhotoClick(matchingPhotos.first().url) },
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = "Ver $count ${if (count == 1) "foto" else "fotos"}",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp
+                        ),
+                        color = colors.primary,
+                        textDecoration = TextDecoration.Underline
+                    )
+                }
+            }
         }
     }
 }

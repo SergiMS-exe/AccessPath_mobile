@@ -16,7 +16,8 @@ data class FitItemDto(
     val prompt: String = "",
     val level: String = "",
     val state: String = "no_data",
-    @SerialName("n_defined") val nDefined: Int = 0
+    @SerialName("n_defined") val nDefined: Int = 0,
+    @SerialName("short_label") val shortLabel: String = ""
 )
 
 /** Resultado de "Apto para mi": lo calcula el servidor (encaja, con_reservas, no_encaja, faltan_datos). */

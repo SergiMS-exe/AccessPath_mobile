@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,11 +35,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.accessibility.fitLabelText
+import org.s3m4su.accesspath.data.accessibility.fitResultState
 import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
@@ -64,8 +68,10 @@ fun PlaceList(
     emptyMessage: String = "",
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     trailing: (@Composable (Place) -> Unit)? = null,
-    /** "Apto para mi" por lugar (opcional; se muestra como chip bajo el semaforo). */
+    /** "Apto para mi" por lugar (opcional; da color al marcador y el texto). */
     fitForPlace: ((Place) -> FitDto?)? = null,
+    /** Si es false, la segunda linea muestra el estado/fit en lugar de la direccion. */
+    showAddress: Boolean = true,
     // Paginacion / scroll infinito opcional. Si [onLoadMore] no es null, al
     // llegar a [loadMoreThreshold] (porcentaje del total de items visibles) se
     // pide la siguiente pagina.
@@ -158,7 +164,8 @@ fun PlaceList(
                         place = place,
                         onClick = { onPlaceClick(place) },
                         trailing = trailing,
-                        fit = fitForPlace?.invoke(place)
+                        fit = fitForPlace?.invoke(place),
+                        showAddress = showAddress
                     )
                 }
                 if (onLoadMore != null && (loadingMore || showLoadMoreSkeleton)) {
@@ -188,9 +195,9 @@ fun PlaceList(
 }
 
 /**
- * Fila de un sitio: icono de categoria, nombre, direccion y semaforo de
- * accesibilidad con el estado global del lugar. [trailing] permite anadir una
- * accion o dato a la derecha (corazon de guardado, distancia, etc.).
+ * Fila de un sitio como en la web: marcador (color segun fit o estado),
+ * nombre, direccion o resultado y [trailing] opcional a la derecha (distancia,
+ * quitar de guardados, etc.). El estado siempre acompana al color en texto.
  */
 @Composable
 fun PlaceListRow(
@@ -198,13 +205,17 @@ fun PlaceListRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: (@Composable (Place) -> Unit)? = null,
-    fit: FitDto? = null
+    fit: FitDto? = null,
+    showAddress: Boolean = true
 ) {
     val colors = AccessPathTheme.colors
+    val pinState = fit?.takeIf { it.available }?.result?.let { fitResultState(it) }
+        ?: place.overallState
+    val stateText = fitLabelText(fit) ?: place.overallState.label
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(14.dp),
         color = colors.surface,
         tonalElevation = 1.dp,
         shadowElevation = 1.dp
@@ -212,54 +223,55 @@ fun PlaceListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onClick)
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 72.dp)
                 .padding(
-                    start = 12.dp,
-                    end = if (trailing != null) 8.dp else 16.dp,
-                    top = 14.dp,
-                    bottom = 14.dp
+                    start = 16.dp,
+                    end = if (trailing != null) 4.dp else 16.dp,
+                    top = 12.dp,
+                    bottom = 12.dp
                 ),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = colors.primary.copy(alpha = 0.10f)
-            ) {
-                Icon(
-                    imageVector = place.category.getIcon(),
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier
-                        .padding(10.dp)
-                        .size(20.dp)
-                )
-            }
+            PlacePin(state = pinState, width = 24.dp)
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = place.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 22.sp
+                    ),
+                    fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (place.address.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(2.dp))
+                if (showAddress) {
                     Text(
-                        text = place.address,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = place.address.ifBlank { "Dirección no disponible" },
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            lineHeight = 20.sp
+                        ),
                         color = colors.textSecondary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                AccessibilityStateChip(state = place.overallState)
-                FitBadge(
-                    fit = fit,
-                    modifier = Modifier.padding(top = 6.dp)
+                Text(
+                    text = stateText,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 20.sp
+                    ),
+                    color = colors.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -314,19 +326,16 @@ private fun PlaceListRowSkeleton() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             SkeletonBlock(
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.width(24.dp).height(35.dp),
                 shape = RoundedCornerShape(12.dp)
             )
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.65f).height(16.dp))
-                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.9f).height(12.dp))
-                SkeletonBlock(
-                    modifier = Modifier.width(92.dp).height(26.dp),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.65f).height(17.dp))
+                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.9f).height(15.dp))
+                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.55f).height(15.dp))
             }
         }
     }

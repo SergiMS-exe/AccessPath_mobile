@@ -40,6 +40,12 @@ data class Confidence(
     val lastContributionAt: String? = null
 )
 
+/** Respuesta mas votada de un criterio (label y texto corto opcional). */
+data class CriterionAnswer(
+    val label: String,
+    val shortLabel: String = ""
+)
+
 /** Estado derivado de un criterio en un lugar. profileTags casa con need_key del perfil. */
 data class CriterionScore(
     val criterionId: Long,
@@ -58,7 +64,11 @@ data class CriterionScore(
     // antiguo no los envia.
     val nFavorable: Int = 0,
     val nParcial: Int = 0,
-    val nDesfavorable: Int = 0
+    val nDesfavorable: Int = 0,
+    // Campos nuevos y opcionales: un servidor antiguo no los envia.
+    val shortLabel: String = "",
+    val answer: CriterionAnswer? = null,
+    val dependsOnCriterionId: Long? = null
 )
 
 /** Rollup (NO media) de una dimension y su desglose criterio a criterio. */
@@ -91,7 +101,8 @@ data class AnswerOption(
     val isUnsure: Boolean,
     // favorable | parcial | desfavorable | sin_dato. El color NO se deduce de
     // existsValue: "Todo a un mismo nivel" es exists=false y favorable.
-    val outcome: AnswerOutcome = AnswerOutcome.fromLegacy(existsValue, qualityValue, isUnsure)
+    val outcome: AnswerOutcome = AnswerOutcome.fromLegacy(existsValue, qualityValue, isUnsure),
+    val shortLabel: String = ""
 )
 
 enum class AnswerOutcome {
@@ -124,7 +135,8 @@ data class Criterion(
     val key: String,
     val prompt: String,
     val isBlocking: Boolean,
-    val isStarter: Boolean
+    val isStarter: Boolean,
+    val shortLabel: String = ""
 )
 
 /** Pregunta elegida por el backend; criterion == null significa "nada util". */
