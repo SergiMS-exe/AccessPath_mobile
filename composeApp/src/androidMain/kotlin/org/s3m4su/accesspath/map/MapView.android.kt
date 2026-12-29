@@ -48,7 +48,7 @@ private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 private const val MARKER_GREEN = 0xFF34A853.toInt()
 private const val MARKER_YELLOW = 0xFFFBBC04.toInt()
 private const val MARKER_RED = 0xFFEA4335.toInt()
-private const val MARKER_NO_DATA = 0xFF4285F4.toInt()
+private const val MARKER_NO_DATA = 0xFF757575.toInt()
 
 // Capas de POIs (iglesias, tiendas, restaurantes, transporte...) que
 // sobrecargan el mapa de accesibilidad. Se ocultan tras cargar el estilo.
@@ -83,9 +83,9 @@ actual fun MapViewWithMarkers(
     val cameraTick = remember { mutableStateOf(0) }
     val handler = remember { Handler(Looper.getMainLooper()) }
 
-    // Pines dibujados en una capa Compose sobre el mapa: mismo SVG que la web
-    // (27 x 43 dp, borde y punto blancos, color markerHex), sin depender de la
-    // API de anotaciones de MapLibre.
+    // Pines dibujados en una capa Compose sobre el mapa: mismo dibujo que la
+    // web (27 x 43 dp, borde blanco, figura de accesibilidad, color markerHex),
+    // sin depender de la API de anotaciones de MapLibre.
     val density = context.resources.displayMetrics.density
     val densityDpi = context.resources.displayMetrics.densityDpi
     val markerBitmaps = remember(density, densityDpi) {
@@ -285,8 +285,9 @@ private fun findPlaceAt(
 
 /**
  * Pin identico al marcador SVG de la web: 27 x 43 dp, borde blanco de 1.5,
- * punto blanco interior y color markerHex. La densidad del bitmap se fija a
- * la de la pantalla para que MapLibre lo escale a 27 x 43 dp reales.
+ * circulo blanco con la figura de accesibilidad y color markerHex. La densidad
+ * del bitmap se fija a la de la pantalla para que MapLibre lo escale a
+ * 27 x 43 dp reales.
  */
 private fun markerBitmap(color: Int, density: Float, densityDpi: Int): Bitmap {
     val scale = density.coerceAtLeast(1f)
@@ -320,11 +321,38 @@ private fun markerBitmap(color: Int, density: Float, densityDpi: Int): Bitmap {
     }
     canvas.drawPath(pin, border)
 
-    val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // Circulo blanco con la figura de accesibilidad (svg/marcador-*.svg).
+    val whiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = AndroidColor.WHITE
         style = Paint.Style.FILL
     }
-    canvas.drawCircle(13.5f * scale, 13.5f * scale, 5f * scale, dot)
+    canvas.drawCircle(13.5f * scale, 13.2f * scale, 8.6f * scale, whiteFill)
+
+    val inkColor = AndroidColor.rgb(31, 31, 31)
+    val inkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = inkColor
+        style = Paint.Style.FILL
+    }
+    canvas.drawCircle(13.5f * scale, 8.1f * scale, 1.55f * scale, inkFill)
+
+    val figureStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = inkColor
+        style = Paint.Style.STROKE
+        strokeWidth = 1.7f * scale
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val figure = Path().apply {
+        moveTo(8.8f * scale, 11.2f * scale)
+        lineTo(13.5f * scale, 12f * scale)
+        lineTo(18.2f * scale, 11.2f * scale)
+        moveTo(13.5f * scale, 12f * scale)
+        lineTo(13.5f * scale, 14.6f * scale)
+        lineTo(11.6f * scale, 18.8f * scale)
+        moveTo(13.5f * scale, 14.6f * scale)
+        lineTo(15.4f * scale, 18.8f * scale)
+    }
+    canvas.drawPath(figure, figureStroke)
     return bitmap
 }
 

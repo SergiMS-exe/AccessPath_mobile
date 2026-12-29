@@ -65,7 +65,7 @@ class WcagContrastTest {
 
     @Test
     fun `light theme textSecondary on all surfaces meets AA`() {
-        // textSecondary #5C5C5C: >= 6.1:1 sobre los 3 fondos claros.
+        // textSecondary #5C5C5C: >= 6:1 sobre los 3 fondos claros.
         for (bg in listOf(AppColors.Light.surface, AppColors.Light.background, AppColors.Light.surfaceVariant)) {
             assertAA(AppColors.Light.textSecondary, bg, "textSecondary on $bg")
         }
@@ -138,6 +138,36 @@ class WcagContrastTest {
         for ((name, color) in accents) {
             assertAA(color, "#1E1E1E", "$name on surface (dark)")
             assertAA(color, "#121212", "$name on background (dark)")
+        }
+    }
+
+    @Test
+    fun `light theme purple primary and variant meet AA as text and onPrimary on primary`() {
+        for (bg in listOf("#FFFFFF", "#FAFAFA", "#F5F5F5")) {
+            assertAA(AppColors.Light.primary, bg, "primary on $bg")
+            assertAA(AppColors.Light.primaryVariant, bg, "primaryVariant on $bg")
+        }
+        assertAA(AppColors.Light.onPrimary, AppColors.Light.primary, "onPrimary on primary")
+    }
+
+    @Test
+    fun `dark theme purple primary and variant meet AA as text and onPrimary on primary`() {
+        for (bg in listOf("#1E1E1E", "#121212", "#2D2D2D")) {
+            assertAA(AppColors.Dark.primary, bg, "primary on $bg (dark)")
+            assertAA(AppColors.Dark.primaryVariant, bg, "primaryVariant on $bg (dark)")
+        }
+        assertAA(AppColors.Dark.onPrimary, AppColors.Dark.primary, "onPrimary on primary (dark)")
+    }
+
+    @Test
+    fun `light and dark access grey meet AA on their backgrounds and surfaces`() {
+        assertAA(AppColors.Light.accessGrey, AppColors.Light.accessGreyBg, "accessGrey on accessGreyBg")
+        for (bg in listOf(AppColors.Light.surface, AppColors.Light.background, AppColors.Light.surfaceVariant)) {
+            assertAA(AppColors.Light.accessGrey, bg, "accessGrey on $bg")
+        }
+        assertAA(AppColors.Dark.accessGrey, AppColors.Dark.accessGreyBg, "accessGrey on accessGreyBg (dark)")
+        for (bg in listOf(AppColors.Dark.surface, AppColors.Dark.background, AppColors.Dark.surfaceVariant)) {
+            assertAA(AppColors.Dark.accessGrey, bg, "accessGrey on $bg (dark)")
         }
     }
 

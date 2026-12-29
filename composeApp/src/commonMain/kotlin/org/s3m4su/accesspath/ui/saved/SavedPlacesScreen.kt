@@ -11,8 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -87,17 +88,21 @@ fun SavedPlacesScreen(
                     loading = state.loading,
                     error = state.error,
                     onRetry = { viewModel.load() },
-                    emptyIcon = Icons.Filled.Favorite,
+                    emptyIcon = Icons.Outlined.BookmarkBorder,
                     emptyTitle = "Todavía no has guardado ningún sitio",
                     emptyMessage = "Guarda desde el mapa los sitios que te interesan para volver a ellos cuando quieras.",
                     fitForPlace = { place -> state.fitByPlaceId[place.id.toLongOrNull()] },
+                    showAddress = false,
                     trailing = { place ->
-                        IconButton(onClick = { viewModel.unsave(place) }) {
+                        IconButton(
+                            onClick = { viewModel.unsave(place) },
+                            modifier = Modifier.size(44.dp)
+                        ) {
                             Icon(
-                                imageVector = Icons.Filled.Favorite,
-                                contentDescription = "Quitar de sitios guardados",
+                                imageVector = Icons.Filled.Bookmark,
+                                contentDescription = "Quitar ${place.name} de guardados",
                                 tint = colors.primary,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }

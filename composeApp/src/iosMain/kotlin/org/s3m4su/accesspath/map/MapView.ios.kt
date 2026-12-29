@@ -10,6 +10,8 @@ import kotlinx.cinterop.useContents
 import platform.CoreGraphics.CGPointMake
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
+import platform.CoreGraphics.kCGLineCapRound
+import platform.CoreGraphics.kCGLineJoinRound
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.*
 import platform.darwin.NSObject
@@ -174,7 +176,7 @@ actual fun MapView(
     )
 }
 
-/** Dibuja el mismo pin que la web: 27x43, color markerHex, borde y punto blancos. */
+/** Dibuja el mismo pin que la web: 27x43, color markerHex, borde blanco y figura. */
 @OptIn(ExperimentalForeignApi::class)
 private fun markerPinImage(state: AccessibilityState): UIImage {
     val renderer = UIGraphicsImageRenderer(size = CGSizeMake(27.0, 43.0))
@@ -207,9 +209,31 @@ private fun markerPinImage(state: AccessibilityState): UIImage {
         UIColor.whiteColor.setStroke()
         pin.lineWidth = 1.5
         pin.stroke()
-        val dot = UIBezierPath.bezierPathWithOvalInRect(CGRectMake(8.5, 8.5, 10.0, 10.0))
+
+        // Circulo blanco con la figura de accesibilidad (svg/marcador-*.svg).
+        val disc = UIBezierPath.bezierPathWithOvalInRect(CGRectMake(4.9, 4.6, 17.2, 17.2))
         UIColor.whiteColor.setFill()
-        dot.fill()
+        disc.fill()
+
+        val ink = UIColor.colorWithRed(31.0 / 255.0, green = 31.0 / 255.0, blue = 31.0 / 255.0, alpha = 1.0)
+        val head = UIBezierPath.bezierPathWithOvalInRect(CGRectMake(11.95, 6.55, 3.1, 3.1))
+        ink.setFill()
+        head.fill()
+
+        val figure = UIBezierPath.bezierPath()
+        figure.moveToPoint(CGPointMake(8.8, 11.2))
+        figure.addLineToPoint(CGPointMake(13.5, 12.0))
+        figure.addLineToPoint(CGPointMake(18.2, 11.2))
+        figure.moveToPoint(CGPointMake(13.5, 12.0))
+        figure.addLineToPoint(CGPointMake(13.5, 14.6))
+        figure.addLineToPoint(CGPointMake(11.6, 18.8))
+        figure.moveToPoint(CGPointMake(13.5, 14.6))
+        figure.addLineToPoint(CGPointMake(15.4, 18.8))
+        figure.lineWidth = 1.7
+        figure.lineCapStyle = kCGLineCapRound
+        figure.lineJoinStyle = kCGLineJoinRound
+        ink.setStroke()
+        figure.stroke()
     }
 }
 
@@ -217,5 +241,5 @@ private fun markerColor(state: AccessibilityState): UIColor = when (state) {
     AccessibilityState.GREEN -> UIColor.colorWithRed(52.0 / 255.0, green = 168.0 / 255.0, blue = 83.0 / 255.0, alpha = 1.0)
     AccessibilityState.YELLOW -> UIColor.colorWithRed(251.0 / 255.0, green = 188.0 / 255.0, blue = 4.0 / 255.0, alpha = 1.0)
     AccessibilityState.RED -> UIColor.colorWithRed(234.0 / 255.0, green = 67.0 / 255.0, blue = 53.0 / 255.0, alpha = 1.0)
-    AccessibilityState.NO_DATA -> UIColor.colorWithRed(66.0 / 255.0, green = 133.0 / 255.0, blue = 244.0 / 255.0, alpha = 1.0)
+    AccessibilityState.NO_DATA -> UIColor.colorWithRed(117.0 / 255.0, green = 117.0 / 255.0, blue = 117.0 / 255.0, alpha = 1.0)
 }

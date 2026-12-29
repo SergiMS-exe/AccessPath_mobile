@@ -23,13 +23,13 @@ object AccessibilityColors {
         val veryEasy = Color(0xFF1B5E20)      // Verde oscuro - contraste 7:1
         val veryEasyBg = Color(0xFFE8F5E9)    // Verde muy claro
         val easy = Color(0xFF01579B)           // Azul oscuro - contraste >= 5:1
-        val easyBg = Color(0xFFE1F5FE)        // Azul muy claro
+        val easyBg = Color(0xFFE1F5FE)         // Azul muy claro
         val moderate = Color(0xFFB34700)       // Naranja oscuro - 5.0:1 sobre su fondo
         val moderateBg = Color(0xFFFFF3E0)    // Naranja muy claro
         val difficult = Color(0xFFC62828)      // Rojo oscuro - contraste 4.9:1 sobre su fondo
         val difficultBg = Color(0xFFFFEBEE)   // Rojo muy claro
-        val noData = Color(0xFF526071)         // Gris azulado
-        val noDataBg = Color(0xFFEEF1F5)      // Gris frio claro
+        val noData = Color(0xFF616161)         // Gris de accesibilidad
+        val noDataBg = Color(0xFFF0F0F0)       // Gris claro
     }
 
     // Colores para modo oscuro
@@ -42,8 +42,8 @@ object AccessibilityColors {
         val moderateBg = Color(0xFF4A2800)    // Naranja oscuro
         val difficult = Color(0xFFE57373)      // Rojo claro
         val difficultBg = Color(0xFF4A1C1C)   // Rojo oscuro
-        val noData = Color(0xFFA3ADBD)         // Gris claro
-        val noDataBg = Color(0xFF232834)      // Gris oscuro
+        val noData = Color(0xFFBDBDBD)         // Gris claro
+        val noDataBg = Color(0xFF424242)       // Gris oscuro
     }
 }
 
@@ -51,58 +51,82 @@ object AccessibilityColors {
 // COLORES DE LA APP
 // ===========================================
 object AppColors {
-    // Direccion "mapa y senaletica": rampa fria tipo tinta + un solo azul senal.
-    // Mismos valores que los tokens --ap-* de AccessPath_web/src/styles.css.
+    // Paleta morada de AccessPath: mismos valores que los tokens --ap-* de
+    // AccessPath_web/src/styles.css (tabla 2.1 del PROMPT).
     object Light {
         // Superficies
         val surface = Color(0xFFFFFFFF)
-        val surfaceVariant = Color(0xFFECEFF4)
-        val background = Color(0xFFF5F7FA)
+        val surfaceVariant = Color(0xFFF5F5F5)
+        val background = Color(0xFFFAFAFA)
+        val tint = Color(0xFFEFE5FD)
 
-        // Textos (AA: secundario 7:1, terciario >= 4.5:1 sobre los tres fondos)
-        val textPrimary = Color(0xFF111827)
-        val textSecondary = Color(0xFF4B5565)
-        val textTertiary = Color(0xFF5C687C)
+        // Textos (AA sobre los tres fondos)
+        val textPrimary = Color(0xFF1F1F1F)
+        val textSecondary = Color(0xFF5C5C5C)
+        val textTertiary = Color(0xFF6E6E6E)
 
-        // Acentos (texto/icono >= 4.5:1 sobre fondos claros)
-        val primary = Color(0xFF1D4ED8)
-        val primaryVariant = Color(0xFF1E40AF)
+        // Acentos
+        val primary = Color(0xFF6200EE)
+        val primaryVariant = Color(0xFF3700B3)
+        val onPrimary = Color(0xFFFFFFFF)
         val secondary = Color(0xFF0F766E)
         val success = Color(0xFF157347)
         val warning = Color(0xFFA34600)
         val error = Color(0xFFB00020)
 
-        // UI Elements
-        val divider = Color(0xFF78859A)
-        val iconTint = Color(0xFF111827)
+        // Lineas y UI
+        val line = Color(0xFFE4E4E4)
+        val lineStrong = Color(0xFF757575)
+        val divider = line
+        val iconTint = textPrimary
         val starRating = Color(0xFFB45309)
         val shadow = Color(0x14000000)
+
+        // Accesibilidad y marcadores
+        val accessGrey = Color(0xFF616161)
+        val accessGreyBg = Color(0xFFF0F0F0)
+        val markerGreen = Color(0xFF34A853)
+        val markerYellow = Color(0xFFFBBC04)
+        val markerRed = Color(0xFFEA4335)
+        val markerGrey = Color(0xFF757575)
     }
 
     object Dark {
         // Superficies
-        val surface = Color(0xFF11141C)
-        val surfaceVariant = Color(0xFF1A1E28)
-        val background = Color(0xFF0B0D14)
+        val surface = Color(0xFF1E1E1E)
+        val surfaceVariant = Color(0xFF2D2D2D)
+        val background = Color(0xFF121212)
+        val tint = Color(0xFF35274D)
 
         // Textos
-        val textPrimary = Color(0xFFEEF0F5)
-        val textSecondary = Color(0xFFA3A9B8)
-        val textTertiary = Color(0xFF838CA4)
+        val textPrimary = Color(0xFFE1E1E1)
+        val textSecondary = Color(0xFFB0B0B0)
+        val textTertiary = Color(0xFFA0A0A0)
 
         // Acentos
-        val primary = Color(0xFF7EA2FF)
-        val primaryVariant = Color(0xFF5B82F0)
+        val primary = Color(0xFFBB86FC)
+        val primaryVariant = Color(0xFFCFA8FF)
+        val onPrimary = Color(0xFF000000)
         val secondary = Color(0xFF5EC8BD)
         val success = Color(0xFF5FD39A)
         val warning = Color(0xFFE8B15C)
         val error = Color(0xFFF08080)
 
-        // UI Elements
-        val divider = Color(0xFF262B36)
-        val iconTint = Color(0xFFEEF0F5)
+        // Lineas y UI
+        val line = Color(0xFF3D3D3D)
+        val lineStrong = Color(0xFF8A8A8A)
+        val divider = line
+        val iconTint = textPrimary
         val starRating = Color(0xFFE8B15C)
         val shadow = Color(0x66000000)
+
+        // Accesibilidad y marcadores (mismos marcadores que en claro)
+        val accessGrey = Color(0xFFBDBDBD)
+        val accessGreyBg = Color(0xFF424242)
+        val markerGreen = Color(0xFF34A853)
+        val markerYellow = Color(0xFFFBBC04)
+        val markerRed = Color(0xFFEA4335)
+        val markerGrey = Color(0xFF757575)
     }
 }
 
@@ -115,6 +139,7 @@ data class AccessPathColors(
     val surface: Color,
     val surfaceVariant: Color,
     val background: Color,
+    val tint: Color,
     // Textos
     val textPrimary: Color,
     val textSecondary: Color,
@@ -122,14 +147,22 @@ data class AccessPathColors(
     // Acentos
     val primary: Color,
     val primaryVariant: Color,
+    val onPrimary: Color,
     val secondary: Color,
     val success: Color,
     val warning: Color,
     val error: Color,
     // UI Elements
+    val line: Color,
+    val lineStrong: Color,
     val divider: Color,
     val iconTint: Color,
     val starRating: Color,
+    // Marcadores
+    val markerGreen: Color,
+    val markerYellow: Color,
+    val markerRed: Color,
+    val markerGrey: Color,
     // Accesibilidad
     val accessVeryEasy: Color,
     val accessVeryEasyBg: Color,
@@ -140,7 +173,9 @@ data class AccessPathColors(
     val accessDifficult: Color,
     val accessDifficultBg: Color,
     val accessNoData: Color,
-    val accessNoDataBg: Color
+    val accessNoDataBg: Color,
+    val accessGrey: Color,
+    val accessGreyBg: Color
 )
 
 val LightAccessPathColors = AccessPathColors(
@@ -148,18 +183,26 @@ val LightAccessPathColors = AccessPathColors(
     surface = AppColors.Light.surface,
     surfaceVariant = AppColors.Light.surfaceVariant,
     background = AppColors.Light.background,
+    tint = AppColors.Light.tint,
     textPrimary = AppColors.Light.textPrimary,
     textSecondary = AppColors.Light.textSecondary,
     textTertiary = AppColors.Light.textTertiary,
     primary = AppColors.Light.primary,
     primaryVariant = AppColors.Light.primaryVariant,
+    onPrimary = AppColors.Light.onPrimary,
     secondary = AppColors.Light.secondary,
     success = AppColors.Light.success,
     warning = AppColors.Light.warning,
     error = AppColors.Light.error,
+    line = AppColors.Light.line,
+    lineStrong = AppColors.Light.lineStrong,
     divider = AppColors.Light.divider,
     iconTint = AppColors.Light.iconTint,
     starRating = AppColors.Light.starRating,
+    markerGreen = AppColors.Light.markerGreen,
+    markerYellow = AppColors.Light.markerYellow,
+    markerRed = AppColors.Light.markerRed,
+    markerGrey = AppColors.Light.markerGrey,
     accessVeryEasy = AccessibilityColors.Light.veryEasy,
     accessVeryEasyBg = AccessibilityColors.Light.veryEasyBg,
     accessEasy = AccessibilityColors.Light.easy,
@@ -169,7 +212,9 @@ val LightAccessPathColors = AccessPathColors(
     accessDifficult = AccessibilityColors.Light.difficult,
     accessDifficultBg = AccessibilityColors.Light.difficultBg,
     accessNoData = AccessibilityColors.Light.noData,
-    accessNoDataBg = AccessibilityColors.Light.noDataBg
+    accessNoDataBg = AccessibilityColors.Light.noDataBg,
+    accessGrey = AppColors.Light.accessGrey,
+    accessGreyBg = AppColors.Light.accessGreyBg
 )
 
 val DarkAccessPathColors = AccessPathColors(
@@ -177,18 +222,26 @@ val DarkAccessPathColors = AccessPathColors(
     surface = AppColors.Dark.surface,
     surfaceVariant = AppColors.Dark.surfaceVariant,
     background = AppColors.Dark.background,
+    tint = AppColors.Dark.tint,
     textPrimary = AppColors.Dark.textPrimary,
     textSecondary = AppColors.Dark.textSecondary,
     textTertiary = AppColors.Dark.textTertiary,
     primary = AppColors.Dark.primary,
     primaryVariant = AppColors.Dark.primaryVariant,
+    onPrimary = AppColors.Dark.onPrimary,
     secondary = AppColors.Dark.secondary,
     success = AppColors.Dark.success,
     warning = AppColors.Dark.warning,
     error = AppColors.Dark.error,
+    line = AppColors.Dark.line,
+    lineStrong = AppColors.Dark.lineStrong,
     divider = AppColors.Dark.divider,
     iconTint = AppColors.Dark.iconTint,
     starRating = AppColors.Dark.starRating,
+    markerGreen = AppColors.Dark.markerGreen,
+    markerYellow = AppColors.Dark.markerYellow,
+    markerRed = AppColors.Dark.markerRed,
+    markerGrey = AppColors.Dark.markerGrey,
     accessVeryEasy = AccessibilityColors.Dark.veryEasy,
     accessVeryEasyBg = AccessibilityColors.Dark.veryEasyBg,
     accessEasy = AccessibilityColors.Dark.easy,
@@ -198,7 +251,9 @@ val DarkAccessPathColors = AccessPathColors(
     accessDifficult = AccessibilityColors.Dark.difficult,
     accessDifficultBg = AccessibilityColors.Dark.difficultBg,
     accessNoData = AccessibilityColors.Dark.noData,
-    accessNoDataBg = AccessibilityColors.Dark.noDataBg
+    accessNoDataBg = AccessibilityColors.Dark.noDataBg,
+    accessGrey = AppColors.Dark.accessGrey,
+    accessGreyBg = AppColors.Dark.accessGreyBg
 )
 
 val LocalAccessPathColors = staticCompositionLocalOf { LightAccessPathColors }
@@ -209,8 +264,8 @@ val LocalDarkModeToggle = staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 // Material3 color schemes
 private val LightColorScheme = lightColorScheme(
     primary = AppColors.Light.primary,
-    onPrimary = Color.White,
-    primaryContainer = AppColors.Light.surfaceVariant,
+    onPrimary = AppColors.Light.onPrimary,
+    primaryContainer = AppColors.Light.tint,
     onPrimaryContainer = AppColors.Light.primary,
     secondary = AppColors.Light.secondary,
     onSecondary = Color.White,
@@ -220,29 +275,29 @@ private val LightColorScheme = lightColorScheme(
     onSurface = AppColors.Light.textPrimary,
     surfaceVariant = AppColors.Light.surfaceVariant,
     onSurfaceVariant = AppColors.Light.textSecondary,
-    outline = AppColors.Light.divider,
-    outlineVariant = Color(0xFFD8DEE8),
+    outline = AppColors.Light.lineStrong,
+    outlineVariant = AppColors.Light.line,
     error = AppColors.Light.error,
     onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = AppColors.Dark.primary,
-    onPrimary = Color(0xFF0B1020),
-    primaryContainer = AppColors.Dark.surfaceVariant,
+    onPrimary = AppColors.Dark.onPrimary,
+    primaryContainer = AppColors.Dark.tint,
     onPrimaryContainer = AppColors.Dark.primary,
     secondary = AppColors.Dark.secondary,
-    onSecondary = Color(0xFF0B1020),
+    onSecondary = AppColors.Dark.onPrimary,
     background = AppColors.Dark.background,
     onBackground = AppColors.Dark.textPrimary,
     surface = AppColors.Dark.surface,
     onSurface = AppColors.Dark.textPrimary,
     surfaceVariant = AppColors.Dark.surfaceVariant,
     onSurfaceVariant = AppColors.Dark.textSecondary,
-    outline = AppColors.Dark.divider,
-    outlineVariant = Color(0xFF262B36),
+    outline = AppColors.Dark.lineStrong,
+    outlineVariant = AppColors.Dark.line,
     error = AppColors.Dark.error,
-    onError = Color(0xFF0B1020)
+    onError = AppColors.Dark.onPrimary
 )
 
 // Tipografia: pesos 400/500/600 (sin 700-900), sin mayusculas decorativas.

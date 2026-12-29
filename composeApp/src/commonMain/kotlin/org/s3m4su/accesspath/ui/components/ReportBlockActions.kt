@@ -340,9 +340,7 @@ private fun ReportDialog(
 @Composable
 fun PhotoPrivacyNotice(modifier: Modifier = Modifier) {
     Text(
-        text = "Antes de subirla: evita que salgan caras, matrículas u otros datos personales. " +
-            "Eliminamos la ubicación y los metadatos de la imagen, pero no lo que se ve en ella. " +
-            "Las fotos son públicas y se publican junto a tu comentario.",
+        text = "Evita que salgan caras o matrículas: las fotos son públicas.",
         style = MaterialTheme.typography.bodySmall,
         color = AccessPathTheme.colors.textSecondary,
         modifier = modifier

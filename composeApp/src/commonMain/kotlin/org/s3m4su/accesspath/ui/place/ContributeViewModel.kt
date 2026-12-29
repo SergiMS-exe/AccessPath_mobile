@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.accessibility.AnswerOption
+import org.s3m4su.accesspath.data.accessibility.AnswerOutcome
 import org.s3m4su.accesspath.data.accessibility.ContributionResult
 import org.s3m4su.accesspath.data.accessibility.MySubmission
 import org.s3m4su.accesspath.data.accessibility.NextQuestion
@@ -72,6 +73,11 @@ data class ContributeUiState(
     // Ultima respuesta guardada (para Deshacer + semaforo en vivo).
     val lastResult: ContributionResult? = null,
     val answeredCount: Int = 0,
+    // Respuestas contestadas en esta visita (no cuentan las ya publicadas).
+    val sessionAnsweredCount: Int = 0,
+    // Respuestas con datos en esta visita (no cuentan los "No lo se").
+    val sessionDefinedCount: Int = 0,
+    val lastAnswerDefined: Boolean = false,
     val error: String? = null,
     val mySubmission: MySubmission? = null,
     val comment: String = "",
@@ -187,11 +193,15 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                 )
             )
                 .onSuccess { result ->
+                    val defined = option.outcome != AnswerOutcome.SIN_DATO
                     _state.update {
                         it.copy(
                             saving = false,
                             lastResult = result,
                             answeredCount = it.answeredCount + 1,
+                            sessionAnsweredCount = it.sessionAnsweredCount + 1,
+                            sessionDefinedCount = it.sessionDefinedCount + if (defined) 1 else 0,
+                            lastAnswerDefined = defined,
                             error = null
                         )
                     }
@@ -221,6 +231,11 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                             saving = false,
                             lastResult = null,
                             answeredCount = (it.answeredCount - 1).coerceAtLeast(0),
+                            sessionAnsweredCount = (it.sessionAnsweredCount - 1).coerceAtLeast(0),
+                            sessionDefinedCount = (
+                                it.sessionDefinedCount - if (it.lastAnswerDefined) 1 else 0
+                            ).coerceAtLeast(0),
+                            lastAnswerDefined = false,
                             error = null
                         )
                     }
