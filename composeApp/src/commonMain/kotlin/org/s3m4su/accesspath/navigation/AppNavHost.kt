@@ -19,12 +19,14 @@ import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.ui.LandingScreen
 import org.s3m4su.accesspath.ui.auth.AuthScreen
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
+import org.s3m4su.accesspath.ui.home.HomeScreen
 import org.s3m4su.accesspath.ui.nearby.NearbyPlacesScreen
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 import org.s3m4su.accesspath.ui.place.ContributeScreen
 import org.s3m4su.accesspath.ui.place.PlaceDetailScreen
 import org.s3m4su.accesspath.ui.profile.PrioritiesScreen
 import org.s3m4su.accesspath.ui.profile.ProfileScreen
+import org.s3m4su.accesspath.ui.reviews.MyReviewsScreen
 import org.s3m4su.accesspath.ui.saved.SavedPlacesScreen
 import org.s3m4su.accesspath.ui.settings.SettingsScreen
 
@@ -61,10 +63,16 @@ fun AppNavHost(
                 selectedPlace = selectedPlace,
                 onSelectedPlaceChange = { selectedPlace = it },
                 onPlaceDetails = openPlaceDetails,
+                onOpenNearbyPlaces = { center -> nav.push(AppScreen.NearbyPlaces(center)) },
+                onDrawerItemSelected = nav::onDrawerItemSelected,
+                onMapCenterChange = { nav.mapCenter = it }
+            )
+
+            AppScreen.Home -> HomeDestination(
+                onDrawerItemSelected = nav::onDrawerItemSelected,
                 onOpenProfile = { nav.push(AppScreen.Profile) },
-                onOpenSettings = { nav.onDrawerItemSelected(DrawerMenuItem.SETTINGS) },
-                onOpenSavedPlaces = { nav.onDrawerItemSelected(DrawerMenuItem.SAVED_PLACES) },
-                onOpenNearbyPlaces = { center -> nav.push(AppScreen.NearbyPlaces(center)) }
+                onOpenPriorities = { nav.push(AppScreen.Priorities) },
+                onPlaceSelected = openPlaceDetails
             )
 
             is AppScreen.Detail -> DetailDestination(
@@ -82,7 +90,7 @@ fun AppNavHost(
             )
 
             AppScreen.Profile -> ProfileDestination(
-                onDrawerItemSelected = nav::onDrawerItemSelected,
+                onBack = nav::pop,
                 onOpenPriorities = { nav.push(AppScreen.Priorities) }
             )
 
@@ -93,7 +101,14 @@ fun AppNavHost(
 
             AppScreen.Settings -> SettingsDestination(
                 onDrawerItemSelected = nav::onDrawerItemSelected,
+                onOpenProfile = { nav.push(AppScreen.Profile) },
                 onOpenPriorities = { nav.push(AppScreen.Priorities) }
+            )
+
+            AppScreen.MyReviews -> MyReviewsDestination(
+                onDrawerItemSelected = nav::onDrawerItemSelected,
+                onPlaceSelected = openPlaceDetails,
+                onEditReview = { place -> nav.push(AppScreen.Contribute(place)) }
             )
 
             AppScreen.SavedPlaces -> SavedPlacesDestination(
@@ -130,20 +145,46 @@ private fun LandingDestination(
     selectedPlace: Place?,
     onSelectedPlaceChange: (Place?) -> Unit,
     onPlaceDetails: (Place) -> Unit,
-    onOpenProfile: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenSavedPlaces: () -> Unit,
-    onOpenNearbyPlaces: (Location) -> Unit
+    onOpenNearbyPlaces: (Location) -> Unit,
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onMapCenterChange: (Location) -> Unit
 ) {
     LandingScreen(
         onRequestPermission = onRequestPermission,
         selectedPlace = selectedPlace,
         onSelectedPlaceChange = onSelectedPlaceChange,
         onPlaceDetails = onPlaceDetails,
+        onOpenNearbyPlaces = onOpenNearbyPlaces,
+        onDrawerItemSelected = onDrawerItemSelected,
+        onMapCenterChange = onMapCenterChange
+    )
+}
+
+@Composable
+private fun HomeDestination(
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenPriorities: () -> Unit,
+    onPlaceSelected: (Place) -> Unit
+) {
+    HomeScreen(
+        onDrawerItemSelected = onDrawerItemSelected,
         onOpenProfile = onOpenProfile,
-        onOpenSettings = onOpenSettings,
-        onOpenSavedPlaces = onOpenSavedPlaces,
-        onOpenNearbyPlaces = onOpenNearbyPlaces
+        onOpenPriorities = onOpenPriorities,
+        onPlaceSelected = onPlaceSelected
+    )
+}
+
+@Composable
+private fun MyReviewsDestination(
+    onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onPlaceSelected: (Place) -> Unit,
+    onEditReview: (Place) -> Unit
+) {
+    MyReviewsScreen(
+        onDrawerItemSelected = onDrawerItemSelected,
+        onPlaceSelected = onPlaceSelected,
+        onEditReview = onEditReview
     )
 }
 
@@ -180,11 +221,11 @@ private fun ContributeDestination(
 
 @Composable
 private fun ProfileDestination(
-    onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onBack: () -> Unit,
     onOpenPriorities: () -> Unit
 ) {
     ProfileScreen(
-        onDrawerItemSelected = onDrawerItemSelected,
+        onBack = onBack,
         onOpenPriorities = onOpenPriorities
     )
 }
@@ -203,10 +244,12 @@ private fun PrioritiesDestination(
 @Composable
 private fun SettingsDestination(
     onDrawerItemSelected: (DrawerMenuItem) -> Unit,
+    onOpenProfile: () -> Unit,
     onOpenPriorities: () -> Unit
 ) {
     SettingsScreen(
         onDrawerItemSelected = onDrawerItemSelected,
+        onOpenProfile = onOpenProfile,
         onOpenPriorities = onOpenPriorities
     )
 }

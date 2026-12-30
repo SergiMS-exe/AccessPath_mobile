@@ -31,7 +31,9 @@ data class NearbyPlacesUiState(
     val endReached: Boolean = false,
     val error: String? = null,
     /** Resultado de "Apto para mi" por id de lugar (solo si hay perfil vigente). */
-    val fitByPlaceId: Map<Long, FitDto> = emptyMap()
+    val fitByPlaceId: Map<Long, FitDto> = emptyMap(),
+    /** Se esta calculando "Apto para mi" de la ultima pagina. */
+    val fitLoading: Boolean = false
 )
 
 /** Parametros de la ultima peticion, para poder reintentar sin repetirlos. */
@@ -85,7 +87,8 @@ class NearbyPlacesViewModel : ViewModel() {
                 places = emptyList(),
                 endReached = false,
                 error = null,
-                fitByPlaceId = emptyMap()
+                fitByPlaceId = emptyMap(),
+                fitLoading = false
             )
         }
         loadJob = viewModelScope.launch { fetchPage(gen, request, offset = 0, initial = true) }
@@ -137,6 +140,7 @@ class NearbyPlacesViewModel : ViewModel() {
         result
             .onSuccess { page ->
                 nextOffset += page.size
+                val fitIds = fitIdsFor(page)
                 _state.update { current ->
                     if (initial) {
                         current.copy(
@@ -144,7 +148,8 @@ class NearbyPlacesViewModel : ViewModel() {
                             loadingMore = false,
                             places = page,
                             endReached = page.size < NEARBY_PAGE_SIZE,
-                            error = null
+                            error = null,
+                            fitLoading = fitIds.isNotEmpty()
                         )
                     } else {
                         // Evita ids duplicados (LazyColumn usa el id como key)
@@ -156,11 +161,16 @@ class NearbyPlacesViewModel : ViewModel() {
                             loadingMore = false,
                             places = merged,
                             endReached = page.size < NEARBY_PAGE_SIZE,
-                            error = null
+                            error = null,
+                            fitLoading = fitIds.isNotEmpty()
                         )
                     }
                 }
-                loadFit(gen, page)
+                // En su propio trabajo: pedir otra pagina cancela loadJob y se
+                // perderia el resultado de esta.
+                if (fitIds.isNotEmpty()) {
+                    viewModelScope.launch { loadFit(gen, fitIds) }
+                }
             }
             .onFailure { e ->
                 _state.update { current ->
@@ -168,26 +178,29 @@ class NearbyPlacesViewModel : ViewModel() {
                         loading = false,
                         loadingMore = false,
                         error = e.message?.takeIf { msg -> msg.isNotBlank() }
-                            ?: "No se pudieron cargar los sitios cercanos. Comprueba tu conexion."
+                            ?: "No se pudieron cargar los sitios cercanos. Comprueba tu conexión."
                     )
                 }
             }
     }
 
-    /** Calcula "Apto para mi" en lote para la pagina visible; si falla no afecta a la lista. */
-    private suspend fun loadFit(gen: Int, page: List<NearbyPlace>) {
-        if (AuthRepository.state.value !is AuthState.Authenticated) return
-        val ids = page.mapNotNull { it.place.id.toLongOrNull() }
-        if (ids.isEmpty()) return
-        FitApi.forPlaces(ids).onSuccess { fits ->
-            if (gen != generation) return@onSuccess
-            val byId = fits.mapNotNull { fit ->
-                fit.placeId?.let { it to fit }
-            }.toMap()
-            if (byId.isEmpty()) return@onSuccess
-            _state.update { current ->
-                current.copy(fitByPlaceId = current.fitByPlaceId + byId)
-            }
+    /** Ids a consultar en "Apto para mi"; vacio si no hay sesion. */
+    private fun fitIdsFor(page: List<NearbyPlace>): List<Long> {
+        if (AuthRepository.state.value !is AuthState.Authenticated) return emptyList()
+        return page.mapNotNull { it.place.id.toLongOrNull() }
+    }
+
+    /** Calcula "Apto para mi" en lote para una pagina; si falla no afecta a la lista. */
+    private suspend fun loadFit(gen: Int, ids: List<Long>) {
+        val byId = FitApi.forPlaces(ids).getOrNull().orEmpty()
+            .mapNotNull { fit -> fit.placeId?.let { it to fit } }
+            .toMap()
+        if (gen != generation) return
+        _state.update { current ->
+            current.copy(
+                fitByPlaceId = current.fitByPlaceId + byId,
+                fitLoading = false
+            )
         }
     }
 

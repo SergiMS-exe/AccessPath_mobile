@@ -47,6 +47,13 @@ buildkonfig {
 
 }
 
+// Clase Res generada para los recursos comunes (tipografia Instrument Sans).
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "org.s3m4su.accesspath.resources"
+    generateResClass = always
+}
+
 kotlin {
     androidTarget {
         compilerOptions {

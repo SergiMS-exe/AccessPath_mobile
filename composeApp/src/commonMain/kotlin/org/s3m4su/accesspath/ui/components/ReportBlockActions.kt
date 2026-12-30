@@ -1,14 +1,24 @@
 package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -48,6 +58,9 @@ private data class ReportOption(
  * Acciones de moderacion reutilizables para comentarios, fotos y lugares:
  * denunciar (con motivo y detalles opcionales) y bloquear al autor de una
  * valoracion. Solo se muestran con sesion iniciada. Objetivos de 48 dp.
+ *
+ * Con [asMenu] las acciones van dentro de un boton "mas opciones"; el aviso de
+ * que ha ido bien se entrega entonces por [onNotice] para no romper la fila.
  */
 @Composable
 fun ReportBlockActions(
@@ -58,7 +71,9 @@ fun ReportBlockActions(
     placeId: Long? = null,
     modifier: Modifier = Modifier,
     onBlocked: (() -> Unit)? = null,
-    onReported: (() -> Unit)? = null
+    onReported: (() -> Unit)? = null,
+    asMenu: Boolean = false,
+    onNotice: ((String) -> Unit)? = null
 ) {
     val auth by AuthRepository.state.collectAsState()
     if (auth !is AuthState.Authenticated) return
@@ -89,43 +104,81 @@ fun ReportBlockActions(
     var dialogError by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
 
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (options.isNotEmpty()) {
-                TextButton(
-                    onClick = {
-                        dialogError = null
-                        showReport = true
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text(
-                        text = if (options.size == 1 && options.first().target == ReportTarget.PLACE) {
-                            "Denunciar lugar"
-                        } else "Denunciar",
+    val reportText = if (options.size == 1 && options.first().target == ReportTarget.PLACE) {
+        "Denunciar lugar"
+    } else {
+        "Denunciar"
+    }
+    val openReport = {
+        dialogError = null
+        showReport = true
+    }
+    val openBlock = {
+        dialogError = null
+        showBlock = true
+    }
+    val showNotice: (String) -> Unit = { text ->
+        if (onNotice != null) {
+            onNotice(text)
+        } else {
+            notice = text
+        }
+    }
+
+    if (asMenu) {
+        var menuOpen by remember { mutableStateOf(false) }
+        Box(modifier = modifier) {
+            IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    imageVector = Icons.Filled.MoreHoriz,
+                    contentDescription = if (authorName.isNullOrBlank()) "Más opciones"
+                    else "Más opciones sobre lo que cuenta $authorName",
+                    tint = colors.textSecondary
+                )
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                if (options.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text(reportText) },
+                        onClick = {
+                            menuOpen = false
+                            openReport()
+                        }
+                    )
+                }
+                if (canBlock) {
+                    DropdownMenuItem(
+                        text = { Text("Bloquear a $authorName") },
+                        onClick = {
+                            menuOpen = false
+                            openBlock()
+                        }
+                    )
+                }
+            }
+        }
+    } else {
+        Column(modifier = modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                if (options.isNotEmpty()) {
+                    LinkText(text = reportText, onClick = openReport, color = colors.textSecondary)
+                }
+                if (canBlock) {
+                    LinkText(
+                        text = "Bloquear a $authorName",
+                        onClick = openBlock,
                         color = colors.textSecondary
                     )
                 }
             }
-            if (canBlock && submissionId != null && authorName != null) {
-                TextButton(
-                    onClick = {
-                        dialogError = null
-                        showBlock = true
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                ) {
-                    Text("Bloquear a $authorName", color = colors.textSecondary)
-                }
+            notice?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
             }
-        }
-        notice?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
         }
     }
 
@@ -156,7 +209,7 @@ fun ReportBlockActions(
                         onSuccess = {
                             reportBusy = false
                             showReport = false
-                            notice = "Gracias. Revisaremos la denuncia."
+                            showNotice("Gracias. Revisaremos la denuncia.")
                             onReported?.invoke()
                         },
                         onFailure = { err ->
@@ -199,7 +252,7 @@ fun ReportBlockActions(
                                 onSuccess = {
                                     blockBusy = false
                                     showBlock = false
-                                    notice = "Usuario bloqueado. Ya no verás su contenido."
+                                    showNotice("Usuario bloqueado. Ya no verás su contenido.")
                                     onBlocked?.invoke()
                                 },
                                 onFailure = { err ->
@@ -247,7 +300,7 @@ private fun ReportDialog(
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (options.size > 1) {
@@ -341,7 +394,7 @@ private fun ReportDialog(
 fun PhotoPrivacyNotice(modifier: Modifier = Modifier) {
     Text(
         text = "Evita que salgan caras o matrículas: las fotos son públicas.",
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyLarge,
         color = AccessPathTheme.colors.textSecondary,
         modifier = modifier
     )

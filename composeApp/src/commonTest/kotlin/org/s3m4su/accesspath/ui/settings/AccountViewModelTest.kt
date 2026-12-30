@@ -11,8 +11,9 @@ import org.s3m4su.accesspath.data.api.BlockedUserDto
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.data.auth.LoginResponse
-import org.s3m4su.accesspath.test.FakeSettings
+import org.s3m4su.accesspath.data.reviews.MyReviewsStore
 import org.s3m4su.accesspath.test.Fixtures
+import org.s3m4su.accesspath.test.TestResets
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -26,12 +27,12 @@ class AccountViewModelTest {
 
     @BeforeTest fun setup() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        AuthRepository.reset(FakeSettings())
+        TestResets.all()
     }
 
     @AfterTest fun teardown() {
         Dispatchers.resetMain()
-        org.s3m4su.accesspath.test.TestResets.all()
+        TestResets.all()
     }
 
     private suspend fun loginAs() {
@@ -62,13 +63,29 @@ class AccountViewModelTest {
     }
 
     @Test
+    fun `delete account vacia el historial de valoraciones de esa cuenta`() = runTest {
+        loginAs()
+        MyReviewsStore.record(Fixtures.place(id = "1"))
+        AccountApi.deleteOverride = { Result.success(Unit) }
+        AccountViewModel().deleteAccount("mi-clave-segura")
+        assertTrue(MyReviewsStore.items.value.isEmpty())
+
+        // Tampoco queda guardado: si volviera a entrar, no apareceria.
+        loginAs()
+        MyReviewsStore.refresh()
+        assertTrue(MyReviewsStore.items.value.isEmpty())
+    }
+
+    @Test
     fun `delete account failure keeps the session and shows the error`() = runTest {
         loginAs()
+        MyReviewsStore.record(Fixtures.place(id = "1"))
         AccountApi.deleteOverride = { Result.failure(RuntimeException("credenciales invalidas")) }
         val vm = AccountViewModel()
         vm.deleteAccount("mala")
         assertTrue(AuthRepository.state.value is AuthState.Authenticated)
         assertEquals("credenciales invalidas", vm.state.value.error)
+        assertEquals(1, MyReviewsStore.items.value.size)
         assertEquals(false, vm.state.value.busy)
     }
 

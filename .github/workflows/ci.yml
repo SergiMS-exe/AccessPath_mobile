@@ -41,7 +41,7 @@ jobs:
         run: echo "API_BASE_URL=https://example.com" >> local.properties
 
       - name: Compile Kotlin (Android target)
-        run: ./gradlew :composeApp:compileKotlinAndroid --no-daemon
+        run: ./gradlew :composeApp:compileDebugKotlinAndroid --no-daemon
 
       - name: Compile Kotlin (iOS targets)
         # Los targets iOS solo se compilan en macOS; en Linux se saltan sin error.

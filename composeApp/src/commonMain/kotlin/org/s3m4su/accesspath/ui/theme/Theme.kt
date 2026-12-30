@@ -7,12 +7,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.Font
+import org.s3m4su.accesspath.resources.Res
+import org.s3m4su.accesspath.resources.instrument_sans_medium
+import org.s3m4su.accesspath.resources.instrument_sans_regular
+import org.s3m4su.accesspath.resources.instrument_sans_semibold
 
 // ===========================================
 // COLORES DE ACCESIBILIDAD - Alto contraste
@@ -56,14 +62,15 @@ object AppColors {
     object Light {
         // Superficies
         val surface = Color(0xFFFFFFFF)
-        val surfaceVariant = Color(0xFFF5F5F5)
-        val background = Color(0xFFFAFAFA)
-        val tint = Color(0xFFEFE5FD)
+        val surfaceVariant = Color(0xFFF3EEFB)
+        val background = Color(0xFFFBF9FE)
+        val header = Color(0xFFEFE8FB)         // Cabeceras y menu
+        val tint = Color(0xFFE6DCF8)           // Resaltes: caja de perfil, fila elegida
 
         // Textos (AA sobre los tres fondos)
         val textPrimary = Color(0xFF1F1F1F)
         val textSecondary = Color(0xFF5C5C5C)
-        val textTertiary = Color(0xFF6E6E6E)
+        val textTertiary = Color(0xFF666666)
 
         // Acentos
         val primary = Color(0xFF6200EE)
@@ -85,6 +92,10 @@ object AppColors {
         // Accesibilidad y marcadores
         val accessGrey = Color(0xFF616161)
         val accessGreyBg = Color(0xFFF0F0F0)
+        val stateGreenBg = Color(0xFFE0F4E5)   // Fondos suaves por estado
+        val stateYellowBg = Color(0xFFFFF0C7)
+        val stateRedBg = Color(0xFFFDE3DF)
+        val stateGreyBg = Color(0xFFE9E6EE)
         val markerGreen = Color(0xFF34A853)
         val markerYellow = Color(0xFFFBBC04)
         val markerRed = Color(0xFFEA4335)
@@ -94,14 +105,15 @@ object AppColors {
     object Dark {
         // Superficies
         val surface = Color(0xFF1E1E1E)
-        val surfaceVariant = Color(0xFF2D2D2D)
+        val surfaceVariant = Color(0xFF2B2636)
         val background = Color(0xFF121212)
+        val header = Color(0xFF231C30)
         val tint = Color(0xFF35274D)
 
         // Textos
         val textPrimary = Color(0xFFE1E1E1)
         val textSecondary = Color(0xFFB0B0B0)
-        val textTertiary = Color(0xFFA0A0A0)
+        val textTertiary = Color(0xFFA8A8A8)
 
         // Acentos
         val primary = Color(0xFFBB86FC)
@@ -123,6 +135,10 @@ object AppColors {
         // Accesibilidad y marcadores (mismos marcadores que en claro)
         val accessGrey = Color(0xFFBDBDBD)
         val accessGreyBg = Color(0xFF424242)
+        val stateGreenBg = Color(0xFF1C3522)
+        val stateYellowBg = Color(0xFF3A3110)
+        val stateRedBg = Color(0xFF44211F)
+        val stateGreyBg = Color(0xFF33303A)
         val markerGreen = Color(0xFF34A853)
         val markerYellow = Color(0xFFFBBC04)
         val markerRed = Color(0xFFEA4335)
@@ -139,6 +155,8 @@ data class AccessPathColors(
     val surface: Color,
     val surfaceVariant: Color,
     val background: Color,
+    /** Cabeceras y menu lateral. */
+    val header: Color,
     val tint: Color,
     // Textos
     val textPrimary: Color,
@@ -163,6 +181,11 @@ data class AccessPathColors(
     val markerYellow: Color,
     val markerRed: Color,
     val markerGrey: Color,
+    // Fondos suaves por estado (tarjeta de la ficha, cabeceras de grupo)
+    val stateGreenBg: Color,
+    val stateYellowBg: Color,
+    val stateRedBg: Color,
+    val stateGreyBg: Color,
     // Accesibilidad
     val accessVeryEasy: Color,
     val accessVeryEasyBg: Color,
@@ -183,6 +206,7 @@ val LightAccessPathColors = AccessPathColors(
     surface = AppColors.Light.surface,
     surfaceVariant = AppColors.Light.surfaceVariant,
     background = AppColors.Light.background,
+    header = AppColors.Light.header,
     tint = AppColors.Light.tint,
     textPrimary = AppColors.Light.textPrimary,
     textSecondary = AppColors.Light.textSecondary,
@@ -203,6 +227,10 @@ val LightAccessPathColors = AccessPathColors(
     markerYellow = AppColors.Light.markerYellow,
     markerRed = AppColors.Light.markerRed,
     markerGrey = AppColors.Light.markerGrey,
+    stateGreenBg = AppColors.Light.stateGreenBg,
+    stateYellowBg = AppColors.Light.stateYellowBg,
+    stateRedBg = AppColors.Light.stateRedBg,
+    stateGreyBg = AppColors.Light.stateGreyBg,
     accessVeryEasy = AccessibilityColors.Light.veryEasy,
     accessVeryEasyBg = AccessibilityColors.Light.veryEasyBg,
     accessEasy = AccessibilityColors.Light.easy,
@@ -222,6 +250,7 @@ val DarkAccessPathColors = AccessPathColors(
     surface = AppColors.Dark.surface,
     surfaceVariant = AppColors.Dark.surfaceVariant,
     background = AppColors.Dark.background,
+    header = AppColors.Dark.header,
     tint = AppColors.Dark.tint,
     textPrimary = AppColors.Dark.textPrimary,
     textSecondary = AppColors.Dark.textSecondary,
@@ -242,6 +271,10 @@ val DarkAccessPathColors = AccessPathColors(
     markerYellow = AppColors.Dark.markerYellow,
     markerRed = AppColors.Dark.markerRed,
     markerGrey = AppColors.Dark.markerGrey,
+    stateGreenBg = AppColors.Dark.stateGreenBg,
+    stateYellowBg = AppColors.Dark.stateYellowBg,
+    stateRedBg = AppColors.Dark.stateRedBg,
+    stateGreyBg = AppColors.Dark.stateGreyBg,
     accessVeryEasy = AccessibilityColors.Dark.veryEasy,
     accessVeryEasyBg = AccessibilityColors.Dark.veryEasyBg,
     accessEasy = AccessibilityColors.Dark.easy,
@@ -275,6 +308,15 @@ private val LightColorScheme = lightColorScheme(
     onSurface = AppColors.Light.textPrimary,
     surfaceVariant = AppColors.Light.surfaceVariant,
     onSurfaceVariant = AppColors.Light.textSecondary,
+    secondaryContainer = AppColors.Light.tint,
+    onSecondaryContainer = AppColors.Light.textPrimary,
+    // Hojas y dialogos en superficie neutra, sin el tinte morado de Material
+    surfaceTint = AppColors.Light.surface,
+    surfaceContainerLowest = AppColors.Light.surface,
+    surfaceContainerLow = AppColors.Light.surface,
+    surfaceContainer = AppColors.Light.surface,
+    surfaceContainerHigh = AppColors.Light.surface,
+    surfaceContainerHighest = AppColors.Light.surfaceVariant,
     outline = AppColors.Light.lineStrong,
     outlineVariant = AppColors.Light.line,
     error = AppColors.Light.error,
@@ -294,28 +336,46 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = AppColors.Dark.textPrimary,
     surfaceVariant = AppColors.Dark.surfaceVariant,
     onSurfaceVariant = AppColors.Dark.textSecondary,
+    secondaryContainer = AppColors.Dark.tint,
+    onSecondaryContainer = AppColors.Dark.textPrimary,
+    // Hojas y dialogos en superficie neutra, sin el tinte morado de Material
+    surfaceTint = AppColors.Dark.surface,
+    surfaceContainerLowest = AppColors.Dark.surface,
+    surfaceContainerLow = AppColors.Dark.surface,
+    surfaceContainer = AppColors.Dark.surface,
+    surfaceContainerHigh = AppColors.Dark.surface,
+    surfaceContainerHighest = AppColors.Dark.surfaceVariant,
     outline = AppColors.Dark.lineStrong,
     outlineVariant = AppColors.Dark.line,
     error = AppColors.Dark.error,
     onError = AppColors.Dark.onPrimary
 )
 
-// Tipografia: pesos 400/500/600 (sin 700-900), sin mayusculas decorativas.
-// La familia del sistema mantiene el rendering nativo hasta empaquetar Instrument Sans.
-val AccessPathTypography = Typography(
-    displayLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1).sp),
-    headlineLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp),
-    headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 30.sp, letterSpacing = (-0.3).sp),
-    headlineSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 20.sp, lineHeight = 26.sp),
-    titleLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 24.sp),
-    titleMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 21.sp),
-    bodySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 17.sp),
-    labelLarge = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
-    labelSmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 15.sp)
+/** Instrument Sans empaquetada en composeResources/font (licencia OFL en docs/licencias). */
+@Composable
+private fun instrumentSansFamily(): FontFamily = FontFamily(
+    Font(Res.font.instrument_sans_regular, FontWeight.Normal),
+    Font(Res.font.instrument_sans_medium, FontWeight.Medium),
+    Font(Res.font.instrument_sans_semibold, FontWeight.SemiBold)
+)
+
+/** Escala tipografica: pesos 400/500/600 (sin 700-900), sin mayusculas decorativas. */
+private fun accessPathTypography(family: FontFamily): Typography = Typography(
+    displayLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 44.sp, lineHeight = 48.sp, letterSpacing = (-1.3).sp),
+    displayMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 38.sp, lineHeight = 42.sp, letterSpacing = (-1.1).sp),
+    displaySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 38.sp, letterSpacing = (-1).sp),
+    headlineLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 30.sp, lineHeight = 34.sp, letterSpacing = (-0.9).sp),
+    headlineMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 24.sp, lineHeight = 29.sp, letterSpacing = (-0.5).sp),
+    headlineSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 21.sp, lineHeight = 27.sp, letterSpacing = (-0.3).sp),
+    titleLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 26.sp, letterSpacing = (-0.2).sp),
+    titleMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, lineHeight = 24.sp, letterSpacing = (-0.1).sp),
+    titleSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 25.sp),
+    bodyMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 23.sp),
+    bodySmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 21.sp),
+    labelLarge = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp),
+    labelMedium = TextStyle(fontFamily = family, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp),
+    labelSmall = TextStyle(fontFamily = family, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 19.sp)
 )
 
 @Composable
@@ -326,6 +386,8 @@ fun AccessPathTheme(
 ) {
     val colors = if (darkTheme) DarkAccessPathColors else LightAccessPathColors
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val family = instrumentSansFamily()
+    val typography = remember(family) { accessPathTypography(family) }
 
     CompositionLocalProvider(
         LocalAccessPathColors provides colors,
@@ -333,7 +395,7 @@ fun AccessPathTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = AccessPathTypography,
+            typography = typography,
             content = content
         )
     }

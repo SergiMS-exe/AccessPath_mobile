@@ -1,10 +1,10 @@
 package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
@@ -37,14 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import kotlin.math.abs
 import org.s3m4su.accesspath.ui.PlatformBackHandler
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
@@ -53,29 +51,26 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 // =============================================================================
 
 /**
- * Placeholder visual de una foto. Se usa como respaldo mientras carga o si
- * falla una imagen real: deriva un degradado deterministico a partir del
- * [seed] para que cada foto se vea distinta y reconocible.
+ * Hueco de una foto: se usa mientras carga o si falla la imagen real. [seed]
+ * alterna entre los dos tonos suaves del tema para distinguir fotos vecinas.
  */
 @Composable
 fun PhotoPlaceholder(
     seed: String,
     modifier: Modifier = Modifier
 ) {
-    val hash = abs(seed.hashCode())
-    val hue = (hash % 360).toFloat()
-    val top = Color.hsv(hue, 0.45f, if (AccessPathTheme.isDark) 0.40f else 0.78f)
-    val bottom = Color.hsv((hue + 28f) % 360f, 0.55f, if (AccessPathTheme.isDark) 0.26f else 0.62f)
+    val colors = AccessPathTheme.colors
+    val background = if (seed.hashCode() % 2 == 0) colors.tint else colors.header
 
     Box(
-        modifier = modifier.background(Brush.linearGradient(listOf(top, bottom))),
+        modifier = modifier.background(background),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = Icons.Outlined.Image,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.55f),
-            modifier = Modifier.size(36.dp)
+            tint = colors.textSecondary,
+            modifier = Modifier.size(28.dp)
         )
     }
 }
@@ -89,7 +84,7 @@ data class GalleryPhoto(
 
 /**
  * Imagen real remota con Coil (multiplataforma). Mientras carga o si falla se
- * muestra el degradado deterministico de [PhotoPlaceholder] para no dejar un
+ * muestra el fondo suave de [PhotoPlaceholder] para no dejar un
  * hueco vacio. El texto alternativo viaja siempre en [contentDescription].
  */
 @Composable
@@ -110,19 +105,17 @@ fun RemotePhoto(
         contentDescription = contentDescription,
         contentScale = contentScale,
         modifier = modifier,
-        placeholder = androidx.compose.ui.graphics.painter.ColorPainter(colors.surfaceVariant),
-        error = androidx.compose.ui.graphics.painter.ColorPainter(colors.surfaceVariant),
+        placeholder = androidx.compose.ui.graphics.painter.ColorPainter(colors.tint),
+        error = androidx.compose.ui.graphics.painter.ColorPainter(colors.tint),
         onError = { failed = true }
     )
 }
 
 /**
- * Galeria de fotos del detalle: una foto principal grande y, debajo, un
- * carrusel horizontal con el resto de fotos. El ultimo elemento del carrusel
- * es siempre una tarjeta para anadir una foto (si se pasa [onAddPhoto]).
- * Tocar una foto abre el visor a pantalla completa via [onPhotoClick] (indice
- * dentro de [photos]). Si no hay fotos y se pasa [onAddPhoto], toda la zona
- * vacia es tocable para abrir la aportacion de foto.
+ * Fotos de la ficha en una fila de miniaturas: caben tres a lo ancho y se
+ * desplaza si hay mas. Tocar una abre el visor via [onPhotoClick] (indice
+ * dentro de [photos]). Con [onAddPhoto] se ofrece anadir una foto debajo; sin
+ * fotos, ese boton es lo unico que se pinta.
  */
 @Composable
 fun PhotoGallery(
@@ -131,168 +124,46 @@ fun PhotoGallery(
     onAddPhoto: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val colors = AccessPathTheme.colors
-
     if (photos.isEmpty()) {
-        Surface(
-            modifier = modifier
-                .fillMaxWidth()
-                .then(
-                    if (onAddPhoto != null) {
-                        Modifier.clickable(
-                            onClickLabel = "Añadir una foto"
-                        ) { onAddPhoto() }
-                    } else {
-                        Modifier
-                    }
-                ),
-            shape = RoundedCornerShape(20.dp),
-            color = colors.surfaceVariant
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp, horizontal = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Image,
-                    contentDescription = null,
-                    tint = colors.textTertiary,
-                    modifier = Modifier.size(32.dp)
-                )
-                Text(
-                    text = "Aún no hay fotos de este sitio",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textTertiary
-                )
-                if (onAddPhoto != null) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.PhotoCamera,
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = "Toca para añadir una foto",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.primary
-                        )
-                    }
-                }
-            }
+        if (onAddPhoto != null) {
+            SecondaryButton(
+                text = "Añadir una foto",
+                onClick = onAddPhoto,
+                modifier = modifier.fillMaxWidth(),
+                icon = Icons.Filled.PhotoCamera
+            )
+        } else {
+            Text(
+                text = "Aún no hay fotos de este sitio.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = AccessPathTheme.colors.textSecondary,
+                modifier = modifier
+            )
         }
         return
     }
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Foto principal
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(210.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClickLabel = "Ampliar ${photos.first().contentDescription}") {
-                    onPhotoClick(0)
-                }
-        ) {
-            RemotePhoto(
-                url = photos.first().thumbUrl ?: photos.first().url,
-                contentDescription = photos.first().contentDescription,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Pildora con el total de fotos
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Black.copy(alpha = 0.7f),
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PhotoCamera,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Text(
-                        text = "${photos.size} foto${if (photos.size == 1) "" else "s"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = Color.White
-                    )
-                }
-            }
-        }
-
-        // Carrusel horizontal con el resto de fotos y, al final, la tarjeta
-        // para anadir una foto. Siempre presente aunque solo haya una foto.
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            itemsIndexed(photos.drop(1)) { index, photo ->
-                Box(
-                    modifier = Modifier
-                        .size(84.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClickLabel = "Ampliar ${photo.contentDescription}") {
-                            onPhotoClick(index + 1)
-                        }
-                ) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val gap = 8.dp
+            val thumbWidth = (maxWidth - gap * 2) / 3
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                itemsIndexed(photos) { index, photo ->
                     RemotePhoto(
                         url = photo.thumbUrl ?: photo.url,
                         contentDescription = photo.contentDescription,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .width(thumbWidth)
+                            .height(96.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClickLabel = "Ampliar") { onPhotoClick(index) }
                     )
                 }
             }
-            if (onAddPhoto != null) {
-                item {
-                    AddPhotoTile(onClick = onAddPhoto)
-                }
-            }
         }
-    }
-}
-
-/** Ultima pieza del carrusel: acceso directo a anadir una foto al sitio. */
-@Composable
-private fun AddPhotoTile(onClick: () -> Unit) {
-    val colors = AccessPathTheme.colors
-    Column(
-        modifier = Modifier
-            .size(84.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(colors.surfaceVariant)
-            .border(1.dp, colors.primary.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-            .clickable(onClickLabel = "Añadir foto") { onClick() }
-            .padding(horizontal = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = Icons.Filled.PhotoCamera,
-            contentDescription = null,
-            tint = colors.primary,
-            modifier = Modifier.size(22.dp)
-        )
-        Text(
-            text = "Añadir foto",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = colors.primary,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            modifier = Modifier.padding(top = 4.dp)
-        )
+        if (onAddPhoto != null) {
+            LinkText(text = "Añadir foto", onClick = onAddPhoto)
+        }
     }
 }
 

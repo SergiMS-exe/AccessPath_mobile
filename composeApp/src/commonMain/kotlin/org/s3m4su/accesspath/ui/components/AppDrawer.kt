@@ -15,9 +15,9 @@ import org.s3m4su.accesspath.data.auth.AuthState
 
 /**
  * Envoltura comun del menu lateral (drawer) para todas las vistas de nivel
- * superior. Mantiene el mismo DrawerMenu en el mapa, listados, guardados,
- * configuracion y perfil, para poder saltar entre destinos sin volver al
- * inicio. El contenido recibe [content] con la accion para abrir el drawer.
+ * superior. Mantiene el mismo DrawerMenu en listados, inicio, guardados,
+ * valoraciones y configuracion, para poder saltar entre destinos sin volver
+ * al mapa. El contenido recibe [content] con la accion para abrir el drawer.
  */
 @Composable
 fun AppDrawer(
@@ -47,7 +47,8 @@ fun AppDrawer(
                 onLogout = {
                     scope.launch { drawerState.close() }
                     AuthRepository.logout()
-                }
+                },
+                onClose = { scope.launch { drawerState.close() } }
             )
         },
         gesturesEnabled = drawerState.isOpen

@@ -2,7 +2,6 @@ package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -10,10 +9,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import org.s3m4su.accesspath.map.openWebPath
@@ -37,28 +36,32 @@ fun LabeledCheckbox(
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
-            .padding(vertical = 4.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // El gesto lo gestiona la fila entera; la casilla no es un objetivo aparte.
-        Checkbox(checked = checked, onCheckedChange = null)
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            modifier = Modifier.padding(top = 2.dp)
+        )
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textPrimary,
-            modifier = Modifier.padding(top = 12.dp)
+            modifier = Modifier.weight(1f)
         )
     }
 }
 
 /** Enlace a una pagina legal de la web, con objetivo tactil de al menos 48 dp. */
 @Composable
-fun LegalLink(text: String, path: String, modifier: Modifier = Modifier) {
-    TextButton(
-        onClick = { openWebPath(path) },
-        modifier = modifier.defaultMinSize(minHeight = 48.dp)
-    ) {
-        Text(text = text, style = MaterialTheme.typography.bodyMedium, color = AccessPathTheme.colors.primary)
-    }
+fun LegalLink(
+    text: String,
+    path: String,
+    modifier: Modifier = Modifier,
+    color: Color = AccessPathTheme.colors.primary
+) {
+    LinkText(text = text, onClick = { openWebPath(path) }, modifier = modifier, color = color)
 }

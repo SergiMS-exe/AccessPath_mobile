@@ -17,8 +17,10 @@ import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
+import org.s3m4su.accesspath.data.reviews.MyReviewsStore
 import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
+import org.s3m4su.accesspath.ui.defaultLocation
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 
 /**
@@ -35,6 +37,12 @@ class AppNavigationState(initialScreen: AppScreen) {
         require(stack.isNotEmpty()) { "El stack necesita al menos una pantalla" }
         screens = stack
     }
+
+    /**
+     * Ultimo centro conocido del mapa: "Lugares" lista lo que hay a su
+     * alrededor. No se persiste; el mapa lo vuelve a comunicar al abrirse.
+     */
+    var mapCenter: Location by mutableStateOf(defaultLocation)
 
     val stack: List<AppScreen> get() = screens
     val current: AppScreen get() = screens.last()
@@ -68,15 +76,17 @@ class AppNavigationState(initialScreen: AppScreen) {
 
     /**
      * Destinos de nivel superior del drawer: se sustituye el destino actual
-     * (sin apilar pantallas) para saltar entre Inicio, Guardados y
-     * Configuracion sin tener que volver atras pasando por Inicio.
+     * (sin apilar pantallas) para saltar entre ellos. El mapa queda siempre
+     * debajo, asi que "atras" vuelve a el.
      */
     fun onDrawerItemSelected(item: DrawerMenuItem) {
         when (item) {
-            DrawerMenuItem.HOME -> resetTo(AppScreen.Landing)
+            DrawerMenuItem.MAP -> resetTo(AppScreen.Landing)
+            DrawerMenuItem.PLACES -> resetTo(AppScreen.Landing, AppScreen.NearbyPlaces(mapCenter))
+            DrawerMenuItem.HOME -> resetTo(AppScreen.Landing, AppScreen.Home)
             DrawerMenuItem.SAVED_PLACES -> resetTo(AppScreen.Landing, AppScreen.SavedPlaces)
+            DrawerMenuItem.MY_REVIEWS -> resetTo(AppScreen.Landing, AppScreen.MyReviews)
             DrawerMenuItem.SETTINGS -> resetTo(AppScreen.Landing, AppScreen.Settings)
-            DrawerMenuItem.MY_REVIEWS -> Unit
         }
     }
 }
@@ -152,6 +162,8 @@ private fun AppScreen.toNavSnapshot(): NavScreenSnapshot = when (this) {
     AppScreen.Priorities -> NavScreenSnapshot("priorities")
     AppScreen.Settings -> NavScreenSnapshot("settings")
     AppScreen.SavedPlaces -> NavScreenSnapshot("saved")
+    AppScreen.Home -> NavScreenSnapshot("home")
+    AppScreen.MyReviews -> NavScreenSnapshot("reviews")
     is AppScreen.NearbyPlaces -> NavScreenSnapshot(
         kind = "nearby",
         lat = center.latitude,
@@ -172,6 +184,8 @@ private fun NavScreenSnapshot.toAppScreen(): AppScreen? = when (kind) {
     "priorities" -> AppScreen.Priorities
     "settings" -> AppScreen.Settings
     "saved" -> AppScreen.SavedPlaces
+    "home" -> AppScreen.Home
+    "reviews" -> AppScreen.MyReviews
     "nearby" -> if (lat != null && lng != null) {
         AppScreen.NearbyPlaces(Location(latitude = lat, longitude = lng))
     } else AppScreen.Landing
@@ -197,13 +211,15 @@ private val AppNavigationStateSaver: Saver<AppNavigationState, String> = Saver(
 )
 
 /**
- * Si el usuario cierra sesion, resetea el stack a Auth. Se hace como efecto
- * para no mutar estado durante la composicion.
+ * Si el usuario cierra sesion, resetea el stack a Auth. Tambien carga el
+ * historial de valoraciones de la cuenta activa. Se hace como efecto para no
+ * mutar estado durante la composicion.
  */
 @Composable
 fun SyncNavigationWithAuth(nav: AppNavigationState) {
     val authState by AuthRepository.state.collectAsState()
     LaunchedEffect(authState) {
+        MyReviewsStore.refresh()
         if (authState is AuthState.Unauthenticated && nav.current != AppScreen.Auth) {
             nav.onLoggedOut()
         }

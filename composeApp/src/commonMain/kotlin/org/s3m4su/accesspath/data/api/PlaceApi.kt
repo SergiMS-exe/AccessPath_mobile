@@ -122,7 +122,7 @@ object PlaceApi {
             val response = client.post("$API_BASE_URL/api/v1/places/from-catalog") {
                 setBody(ImportFromCatalogBody(source, externalId, placeId))
             }
-            response.body<ApiResponse<PlaceDto>>().requireData("No se pudo anyadir el lugar")
+            response.body<ApiResponse<PlaceDto>>().requireData("No se pudo añadir el lugar")
         }
     }
 

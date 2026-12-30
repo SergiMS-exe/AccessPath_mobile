@@ -1,5 +1,6 @@
 package org.s3m4su.accesspath.ui.place
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -317,5 +318,144 @@ class ContributeViewModelTest {
         }
         val vm = ContributeViewModel(placeId = 1L)
         assertNull(vm.state.value.question?.criterion)
+    }
+
+    @Test
+    fun `tras publicar y cerrar la siguiente visita empieza de cero`() = runTest {
+        var questions = 0
+        ContributionApi.nextQuestionOverride = {
+            questions++
+            Result.success(Fixtures.nextQuestion())
+        }
+        SubmissionApi.saveOverride = { Result.success(Unit) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("hola")
+        vm.publish()
+        assertTrue(vm.state.value.published)
+
+        vm.finishVisit()
+        assertEquals(ContributeUiState(), vm.state.value)
+        assertEquals(1, questions)
+
+        vm.startVisit()
+        assertEquals(2, questions)
+        assertFalse(vm.state.value.published)
+        assertEquals("", vm.state.value.comment)
+        assertNotNull(vm.state.value.question)
+    }
+
+    @Test
+    fun `cerrar con un borrador sin publicar lo conserva`() = runTest {
+        var questions = 0
+        ContributionApi.nextQuestionOverride = {
+            questions++
+            Result.success(Fixtures.nextQuestion())
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("a medias")
+
+        vm.finishVisit()
+        vm.startVisit()
+
+        assertEquals("a medias", vm.state.value.comment)
+        assertEquals(1, questions)
+    }
+
+    @Test
+    fun `la primera visita no pide la pregunta dos veces`() = runTest {
+        var questions = 0
+        ContributionApi.nextQuestionOverride = {
+            questions++
+            Result.success(Fixtures.nextQuestion())
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.startVisit()
+        assertEquals(1, questions)
+    }
+
+    @Test
+    fun `al volver tras publicar se carga la valoracion actualizada`() = runTest {
+        loginAs()
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail()) }
+        SubmissionApi.saveOverride = { Result.success(Unit) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("Comentario previo")
+        vm.publish()
+        vm.finishVisit()
+
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail().copy(mySubmission = mine())) }
+        vm.startVisit()
+
+        assertEquals("Comentario previo", vm.state.value.originalComment)
+        assertFalse(vm.state.value.hasChanges)
+    }
+
+    @Test
+    fun `si la publicacion termina tras cerrar la siguiente visita no se cierra sola`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion()) }
+        val pending = CompletableDeferred<Result<Unit>>()
+        SubmissionApi.saveOverride = { pending.await() }
+        var recorded = 0
+        val vm = ContributeViewModel(placeId = 1L, onSavedAfterClose = { recorded++ })
+        vm.onCommentChange("hola")
+        vm.publish()
+        vm.finishVisit()
+
+        pending.complete(Result.success(Unit))
+        assertEquals(1, recorded)
+
+        vm.startVisit()
+        assertFalse(vm.state.value.published)
+        assertFalse(vm.state.value.publishing)
+        assertEquals("", vm.state.value.comment)
+        assertNotNull(vm.state.value.question)
+    }
+
+    @Test
+    fun `si la publicacion falla tras cerrar se conserva el borrador`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion()) }
+        val pending = CompletableDeferred<Result<Unit>>()
+        SubmissionApi.saveOverride = { pending.await() }
+        var recorded = 0
+        val vm = ContributeViewModel(placeId = 1L, onSavedAfterClose = { recorded++ })
+        vm.onCommentChange("hola")
+        vm.publish()
+        vm.finishVisit()
+
+        pending.complete(Result.failure(RuntimeException("offline")))
+        vm.startVisit()
+
+        assertEquals(0, recorded)
+        assertEquals("hola", vm.state.value.comment)
+        assertNotNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `una respuesta guardada tras cerrar se anota y no cuenta en la visita siguiente`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion()) }
+        val pending = CompletableDeferred<Result<ContributionResult>>()
+        ContributionApi.saveOverride = { pending.await() }
+        var recorded = 0
+        val vm = ContributeViewModel(placeId = 1L, onSavedAfterClose = { recorded++ })
+        vm.answer(Fixtures.nextQuestion().options.first())
+        assertTrue(vm.state.value.saving)
+        vm.finishVisit()
+
+        pending.complete(
+            Result.success(
+                ContributionResult(
+                    contributionId = 42L,
+                    criterion = Fixtures.criterionScore(),
+                    dimension = Fixtures.dimension()
+                )
+            )
+        )
+        assertEquals(1, recorded)
+
+        vm.startVisit()
+        assertEquals(0, vm.state.value.sessionAnsweredCount)
+        assertNull(vm.state.value.lastResult)
+        assertFalse(vm.state.value.saving)
     }
 }

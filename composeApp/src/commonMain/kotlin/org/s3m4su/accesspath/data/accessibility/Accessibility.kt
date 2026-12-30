@@ -249,7 +249,7 @@ data class UserProfile(
 enum class FunctionalNeed(val key: String, val label: String) {
     SILLA("silla", "Uso silla de ruedas"),
     MOVILIDAD_REDUCIDA("movilidad_reducida", "Movilidad reducida"),
-    BAJA_VISION("baja_vision", "Baja vision"),
+    BAJA_VISION("baja_vision", "Baja visión"),
     CEGUERA("ceguera", "Ceguera"),
     AUDITIVA("auditiva", "Discapacidad auditiva"),
     COGNITIVA("cognitiva", "Necesidades cognitivas"),

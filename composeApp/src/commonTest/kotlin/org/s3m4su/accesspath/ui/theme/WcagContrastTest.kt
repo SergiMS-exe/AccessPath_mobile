@@ -122,7 +122,7 @@ class WcagContrastTest {
         )
         for ((name, color) in accents) {
             assertAA(color, "#FFFFFF", "$name on surface")
-            assertAA(color, "#FAFAFA", "$name on background")
+            assertAA(color, "#FBF9FE", "$name on background")
         }
     }
 
@@ -143,7 +143,7 @@ class WcagContrastTest {
 
     @Test
     fun `light theme purple primary and variant meet AA as text and onPrimary on primary`() {
-        for (bg in listOf("#FFFFFF", "#FAFAFA", "#F5F5F5")) {
+        for (bg in listOf("#FFFFFF", "#FBF9FE", "#F3EEFB")) {
             assertAA(AppColors.Light.primary, bg, "primary on $bg")
             assertAA(AppColors.Light.primaryVariant, bg, "primaryVariant on $bg")
         }
@@ -152,7 +152,7 @@ class WcagContrastTest {
 
     @Test
     fun `dark theme purple primary and variant meet AA as text and onPrimary on primary`() {
-        for (bg in listOf("#1E1E1E", "#121212", "#2D2D2D")) {
+        for (bg in listOf("#1E1E1E", "#121212", "#2B2636")) {
             assertAA(AppColors.Dark.primary, bg, "primary on $bg (dark)")
             assertAA(AppColors.Dark.primaryVariant, bg, "primaryVariant on $bg (dark)")
         }
@@ -168,6 +168,25 @@ class WcagContrastTest {
         assertAA(AppColors.Dark.accessGrey, AppColors.Dark.accessGreyBg, "accessGrey on accessGreyBg (dark)")
         for (bg in listOf(AppColors.Dark.surface, AppColors.Dark.background, AppColors.Dark.surfaceVariant)) {
             assertAA(AppColors.Dark.accessGrey, bg, "accessGrey on $bg (dark)")
+        }
+    }
+
+    @Test
+    fun `texts and links meet AA on header, tint and soft state backgrounds`() {
+        for ((theme, c) in listOf("light" to LightAccessPathColors, "dark" to DarkAccessPathColors)) {
+            val backgrounds = listOf(
+                "header" to c.header,
+                "tint" to c.tint,
+                "stateGreenBg" to c.stateGreenBg,
+                "stateYellowBg" to c.stateYellowBg,
+                "stateRedBg" to c.stateRedBg,
+                "stateGreyBg" to c.stateGreyBg
+            )
+            for ((name, bg) in backgrounds) {
+                assertAA(c.textPrimary, bg, "textPrimary on $name ($theme)")
+                assertAA(c.textSecondary, bg, "textSecondary on $name ($theme)")
+                assertAA(c.primary, bg, "primary on $name ($theme)")
+            }
         }
     }
 

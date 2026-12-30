@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.api.AccountApi
 import org.s3m4su.accesspath.data.api.BlockedUserDto
 import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.reviews.MyReviewsStore
 import org.s3m4su.accesspath.ui.auth.MIN_PASSWORD_LENGTH
 
 /** Estado de las acciones de cuenta en Ajustes. */
@@ -100,6 +101,9 @@ class AccountViewModel : ViewModel() {
         viewModelScope.launch {
             AccountApi.deleteAccount(password).fold(
                 onSuccess = {
+                    // Antes de cerrar la sesion: el historial se guarda por usuario.
+                    // Un fallo del almacen local no debe impedir el cierre.
+                    runCatching { MyReviewsStore.clear() }
                     AuthRepository.clearLocalSession()
                     _state.update { it.copy(busy = false) }
                 },

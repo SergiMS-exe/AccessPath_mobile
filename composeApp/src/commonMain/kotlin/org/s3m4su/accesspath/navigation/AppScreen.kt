@@ -8,6 +8,7 @@ import org.s3m4su.accesspath.ui.place.ContributeEntry
 sealed interface AppScreen {
     data object Auth : AppScreen
     data object Landing : AppScreen
+    data object Home : AppScreen
     data class Detail(val place: Place) : AppScreen
     data class Contribute(
         val place: Place,
@@ -17,6 +18,7 @@ sealed interface AppScreen {
     data object Priorities : AppScreen
     data object Settings : AppScreen
     data object SavedPlaces : AppScreen
+    data object MyReviews : AppScreen
     data class NearbyPlaces(val center: Location) : AppScreen
 }
 
@@ -28,7 +30,9 @@ val AppScreen.isModal: Boolean
         is AppScreen.Profile,
         is AppScreen.Priorities,
         is AppScreen.Settings,
-        is AppScreen.SavedPlaces -> true
+        is AppScreen.SavedPlaces,
+        is AppScreen.Home,
+        is AppScreen.MyReviews -> true
 
         is AppScreen.Auth,
         is AppScreen.Landing,

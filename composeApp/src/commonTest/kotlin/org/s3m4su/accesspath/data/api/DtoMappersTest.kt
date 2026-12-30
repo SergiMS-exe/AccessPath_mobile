@@ -129,7 +129,7 @@ class DtoMappersTest {
     fun `SubmissionDto toDomain falls back to Anonimo when username is null`() {
         val dto = SubmissionDto(id = 1, comment = "x", username = null)
         val d = dto.toDomain()
-        assertEquals("Anonimo", d.authorName)
+        assertEquals("Anónimo", d.authorName)
     }
 
     @Test

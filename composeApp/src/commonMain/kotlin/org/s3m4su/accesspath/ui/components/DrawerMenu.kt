@@ -1,195 +1,175 @@
 package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.RateReview
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
-data class UserProfile(
-    val name: String,
-    val badge: String? = null,
-    val contributorLevel: Int = 1,
-    val reviewCount: Int = 0,
-    val avatarUrl: String? = null
-)
+data class UserProfile(val name: String)
 
+/** Destinos del menu lateral, en el orden en que se muestran. */
 enum class DrawerMenuItem {
+    MAP,
+    PLACES,
     HOME,
     SAVED_PLACES,
     MY_REVIEWS,
     SETTINGS
 }
 
+private val DrawerMenuItem.label: String
+    get() = when (this) {
+        DrawerMenuItem.MAP -> "Mapa"
+        DrawerMenuItem.PLACES -> "Lugares"
+        DrawerMenuItem.HOME -> "Inicio"
+        DrawerMenuItem.SAVED_PLACES -> "Sitios guardados"
+        DrawerMenuItem.MY_REVIEWS -> "Mis valoraciones"
+        DrawerMenuItem.SETTINGS -> "Configuración"
+    }
+
+private val DrawerMenuItem.icon: ImageVector
+    get() = when (this) {
+        DrawerMenuItem.MAP -> Icons.Outlined.Map
+        DrawerMenuItem.PLACES -> Icons.AutoMirrored.Outlined.List
+        DrawerMenuItem.HOME -> Icons.Outlined.Home
+        DrawerMenuItem.SAVED_PLACES -> Icons.Outlined.BookmarkBorder
+        DrawerMenuItem.MY_REVIEWS -> Icons.Outlined.RateReview
+        DrawerMenuItem.SETTINGS -> Icons.Outlined.Settings
+    }
+
+/**
+ * Menu lateral: logo, destinos y, abajo, la persona con "Cerrar sesión". El
+ * destino activo se distingue por fondo, peso y color, y se anuncia como
+ * seleccionado. Con [onClose] se muestra tambien el boton de cerrar el menu.
+ */
 @Composable
 fun DrawerMenu(
     userProfile: UserProfile,
     selectedItem: DrawerMenuItem,
     onItemSelected: (DrawerMenuItem) -> Unit,
     onLogout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null
 ) {
     val colors = AccessPathTheme.colors
-
-    // Fondo surface para consistencia con el popup
-    val drawerBgColor = colors.surface
-    val contentColor = colors.textPrimary
-    val secondaryContentColor = colors.textSecondary
-    val itemBgColor = colors.surfaceVariant
-    val selectedItemBgColor = colors.primary
-    // onPrimary es blanco en claro y negro en oscuro: contraste AA en ambos.
-    val selectedItemContentColor = MaterialTheme.colorScheme.onPrimary
 
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(300.dp)
-            .background(
-                color = drawerBgColor,
-                shape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp)
-            )
-            .padding(24.dp)
+            .width(312.dp)
+            .background(colors.header)
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        // User Profile Section
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 8.dp, top = 30.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Avatar
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Person,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(16.dp))
-
-            Column {
-                Text(
-                    text = userProfile.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = contentColor
-                )
-
-                userProfile.badge?.let { badge ->
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = colors.primary
-                    ) {
-                        Text(
-                            text = badge,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
+            AppLogo(size = 46.dp)
+            Text(
+                text = "AccessPath",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            if (onClose != null) {
+                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Cerrar menú",
+                        tint = colors.iconTint
+                    )
                 }
             }
         }
 
-        // Stats
-        Text(
-            text = "Nivel de contribuidor ${userProfile.contributorLevel} · ${userProfile.reviewCount} Valoraciones",
-            style = MaterialTheme.typography.bodySmall,
-            color = secondaryContentColor,
-            modifier = Modifier.padding(bottom = 24.dp)
-        )
+        // Con letra grande o en horizontal los destinos se desplazan y el pie
+        // sigue a la vista.
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            DrawerMenuItem.entries.forEach { item ->
+                DrawerMenuItemRow(
+                    icon = item.icon,
+                    label = item.label,
+                    selected = item == selectedItem,
+                    onClick = { onItemSelected(item) }
+                )
+            }
+        }
 
-        // Menu Items
-        DrawerMenuItemRow(
-            icon = Icons.Default.Home,
-            label = "Inicio",
-            isSelected = selectedItem == DrawerMenuItem.HOME,
-            itemBgColor = itemBgColor,
-            selectedBgColor = selectedItemBgColor,
-            contentColor = contentColor,
-            selectedContentColor = selectedItemContentColor,
-            onClick = { onItemSelected(DrawerMenuItem.HOME) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        DrawerMenuItemRow(
-            icon = Icons.Default.Favorite,
-            label = "Sitios Guardados",
-            isSelected = selectedItem == DrawerMenuItem.SAVED_PLACES,
-            itemBgColor = itemBgColor,
-            selectedBgColor = selectedItemBgColor,
-            contentColor = contentColor,
-            selectedContentColor = selectedItemContentColor,
-            onClick = { onItemSelected(DrawerMenuItem.SAVED_PLACES) }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        DrawerMenuItemRow(
-            icon = Icons.Default.Settings,
-            label = "Configuración",
-            isSelected = selectedItem == DrawerMenuItem.SETTINGS,
-            itemBgColor = itemBgColor,
-            selectedBgColor = selectedItemBgColor,
-            contentColor = contentColor,
-            selectedContentColor = selectedItemContentColor,
-            onClick = { onItemSelected(DrawerMenuItem.SETTINGS) }
-        )
-
-        Spacer(modifier = Modifier.weight(1f))
-
-        HorizontalDivider(
-            modifier = Modifier.padding(bottom = 12.dp),
-            color = colors.divider.copy(alpha = 0.25f)
-        )
-
-        // Logout Button
-        TextButton(
-            onClick = onLogout,
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(16.dp)
+                .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Logout,
-                    contentDescription = null,
-                    tint = secondaryContentColor
-                )
-                Text(
-                    text = "Cerrar Sesión",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = secondaryContentColor
+            Icon(
+                imageVector = Icons.Outlined.Person,
+                contentDescription = null,
+                tint = colors.iconTint,
+                modifier = Modifier.size(24.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                if (userProfile.name.isNotBlank()) {
+                    Text(
+                        text = userProfile.name,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                LinkText(
+                    text = "Cerrar sesión",
+                    onClick = onLogout,
+                    color = colors.textSecondary
                 )
             }
         }
@@ -200,44 +180,34 @@ fun DrawerMenu(
 private fun DrawerMenuItemRow(
     icon: ImageVector,
     label: String,
-    isSelected: Boolean,
-    itemBgColor: Color,
-    selectedBgColor: Color,
-    contentColor: Color,
-    selectedContentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    selected: Boolean,
+    onClick: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (isSelected) selectedBgColor else itemBgColor,
-        modifier = modifier
+    val colors = AccessPathTheme.colors
+    val contentColor = if (selected) colors.primary else colors.textPrimary
+
+    Row(
+        modifier = Modifier
             .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                stateDescription = if (isSelected) "Seleccionado" else "No seleccionado"
-            }
-            .clickable(onClick = onClick)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) colors.surface else Color.Transparent)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 52.dp)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSelected) selectedContentColor else contentColor
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = if (isSelected) selectedContentColor else contentColor,
-                maxLines = 1
-            )
-        }
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = contentColor
+        )
     }
 }
