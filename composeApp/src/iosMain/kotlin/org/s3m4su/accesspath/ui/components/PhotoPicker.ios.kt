@@ -22,8 +22,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlin.io.encoding.Base64
+import kotlinx.cinterop.useContents
 import org.jetbrains.skia.Image as SkiaImage
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSData
 import platform.Foundation.base64EncodedStringWithOptions
 import platform.PhotosUI.PHPickerConfiguration
@@ -31,7 +34,13 @@ import platform.PhotosUI.PHPickerFilter
 import platform.PhotosUI.PHPickerResult
 import platform.PhotosUI.PHPickerViewController
 import platform.PhotosUI.PHPickerViewControllerDelegateProtocol
+import platform.UIKit.UIGraphicsBeginImageContextWithOptions
+import platform.UIKit.UIGraphicsEndImageContext
+import platform.UIKit.UIGraphicsGetImageFromCurrentImageContext
 
+// Mismo lado mayor que Android y la web: una foto de iPhone de 12-48 MP sin
+// reducir tarda mucho en subir por red movil y el servidor rechaza mas de 40 MP.
+private const val MAX_PHOTO_DIMENSION = 1600.0
 private const val MAX_OUTPUT_PHOTO_BYTES = 4 * 1024 * 1024
 
 @Composable
@@ -132,7 +141,7 @@ private class PhotoPickerDelegate(
 }
 
 private fun toPickedPhoto(data: NSData): PickedPhoto? {
-    val image = platform.UIKit.UIImage(data = data) ?: return null
+    val image = platform.UIKit.UIImage(data = data)?.let(::downscale) ?: return null
     var quality = 0.82
     var jpeg = platform.UIKit.UIImageJPEGRepresentation(image, quality)
     while (jpeg != null &&
@@ -148,6 +157,25 @@ private fun toPickedPhoto(data: NSData): PickedPhoto? {
         base64 = bytes.base64EncodedStringWithOptions(0uL),
         sizeBytes = bytes.length.toInt()
     )
+}
+
+/** Reduce la imagen a MAX_PHOTO_DIMENSION de lado mayor; si ya cabe, no la toca. */
+private fun downscale(image: platform.UIKit.UIImage): platform.UIKit.UIImage {
+    // size va en puntos: se multiplica por scale para obtener pixeles.
+    val pixelWidth = image.size.useContents { this.width } * image.scale
+    val pixelHeight = image.size.useContents { this.height } * image.scale
+    val longest = maxOf(pixelWidth, pixelHeight)
+    if (longest <= MAX_PHOTO_DIMENSION) return image
+    val ratio = MAX_PHOTO_DIMENSION / longest
+    val targetWidth = pixelWidth * ratio
+    val targetHeight = pixelHeight * ratio
+    // Escala 1.0: el lienzo mide exactamente esos pixeles, no los de la pantalla.
+    UIGraphicsBeginImageContextWithOptions(CGSizeMake(targetWidth, targetHeight), true, 1.0)
+    // drawInRect aplica la orientacion EXIF.
+    image.drawInRect(CGRectMake(0.0, 0.0, targetWidth, targetHeight))
+    val resized = UIGraphicsGetImageFromCurrentImageContext()
+    UIGraphicsEndImageContext()
+    return resized ?: image
 }
 
 private fun topViewController(): platform.UIKit.UIViewController? {
