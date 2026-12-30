@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,17 +22,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,7 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -51,6 +53,11 @@ import org.s3m4su.accesspath.data.api.AutocompleteItemDto
 import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.PlacePrefillDto
 import org.s3m4su.accesspath.data.api.ResolvedLinkDto
+import org.s3m4su.accesspath.ui.components.FormField
+import org.s3m4su.accesspath.ui.components.LinkText
+import org.s3m4su.accesspath.ui.components.PrimaryButton
+import org.s3m4su.accesspath.ui.components.SecondaryButton
+import org.s3m4su.accesspath.ui.components.SectionTitle
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
@@ -135,7 +142,7 @@ fun AddPlaceSheet(
             return
         }
         if (address.isBlank()) {
-            error = "Escribe la direccion del sitio"
+            error = "Escribe la dirección del sitio"
             return
         }
         if (lat == null || lng == null) {
@@ -185,16 +192,16 @@ fun AddPlaceSheet(
                     onClick = {}
                 )
                 .navigationBarsPadding(),
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             color = colors.surface,
-            tonalElevation = 8.dp,
-            shadowElevation = 16.dp
+            shadowElevation = 8.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .imePadding()
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
                 // Handle
                 Box(
@@ -202,17 +209,17 @@ fun AddPlaceSheet(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(colors.divider)
+                        .background(colors.lineStrong)
                         .align(Alignment.CenterHorizontally)
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = if (pendingName == null) "Añadir lugar" else "Enviado a revision",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.textPrimary
+                    text = if (pendingName == null) "Añadir lugar" else "Enviado a revisión",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = colors.textPrimary,
+                    modifier = Modifier.semantics { heading() }
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -220,35 +227,29 @@ fun AddPlaceSheet(
                 if (pendingName != null) {
                     Text(
                         text = "\"$pendingName\" se ha enviado para revisar. " +
-                            "Aparecera en el mapa cuando lo verifiquemos.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
+                            "Aparecerá en el mapa cuando lo verifiquemos.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textSecondary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Button(
+                    PrimaryButton(
+                        text = "Cerrar",
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Cerrar")
-                    }
+                    )
                 } else {
-                    OutlinedTextField(
+                    FormField(
+                        label = "Busca un lugar",
                         value = query,
                         onValueChange = { query = it },
-                        label = { Text("Busca un lugar") },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null, tint = colors.iconTint)
-                        },
                         trailingIcon = if (query.isNotEmpty()) {
                             {
                                 IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Limpiar", tint = colors.iconTint)
+                                    Icon(Icons.Default.Close, contentDescription = "Borrar la búsqueda", tint = colors.iconTint)
                                 }
                             }
-                        } else null,
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp)
+                        } else null
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
@@ -256,9 +257,11 @@ fun AddPlaceSheet(
                     if (error != null) {
                         Text(
                             text = error!!,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(vertical = 8.dp)
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.error,
+                            modifier = Modifier
+                                .padding(vertical = 8.dp)
+                                .semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
 
@@ -302,76 +305,73 @@ fun AddPlaceSheet(
                                             }
                                         }
                                     )
-                                    HorizontalDivider(color = colors.divider)
+                                    HorizontalDivider(color = colors.line)
                                 }
                             }
                         }
                         query.length >= 3 -> {
                             Text(
                                 text = "No encontramos ese sitio",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textTertiary
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Puedes pegar su enlace de Google Maps y lo anadimos.",
-                                style = MaterialTheme.typography.bodySmall,
+                                text = "Puedes pegar su enlace de Google Maps y lo añadimos.",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary
                             )
 
                             if (!showLinkInput) {
-                                TextButton(onClick = { showLinkInput = true }) {
-                                    Text("Pegar enlace de Google Maps")
-                                }
+                                LinkText(
+                                    text = "Pegar enlace de Google Maps",
+                                    onClick = { showLinkInput = true }
+                                )
                             } else {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
+                                FormField(
+                                    label = "Enlace de Google Maps",
                                     value = linkUrl,
-                                    onValueChange = { linkUrl = it },
-                                    label = { Text("Enlace de Google Maps") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(16.dp)
+                                    onValueChange = { linkUrl = it }
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
+                                Spacer(modifier = Modifier.height(12.dp))
+                                SecondaryButton(
+                                    text = "Buscar el sitio",
                                     onClick = { resolveLink() },
-                                    enabled = !isResolving,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Buscar el sitio")
-                                }
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !isResolving
+                                )
                             }
                         }
                     }
 
                     // El enlace coincide con una ficha del catalogo.
                     resolved?.catalog?.let { item ->
-                        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 12.dp))
+                        HorizontalDivider(color = colors.line, modifier = Modifier.padding(vertical = 12.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Place,
                                 contentDescription = null,
-                                tint = colors.primary,
+                                tint = colors.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.name,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = colors.textPrimary
                                 )
                                 Text(
                                     text = item.address.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = colors.textSecondary
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(
+                        PrimaryButton(
+                            text = "Usar este sitio",
                             onClick = {
                                 scope.launch {
                                     isImporting = true
@@ -381,48 +381,35 @@ fun AddPlaceSheet(
                                             onPlaceAdded(place)
                                             onDismiss()
                                         }
-                                        .onFailure { error = it.message ?: "No se pudo anyadir el lugar" }
+                                        .onFailure { error = it.message ?: "No se pudo añadir el lugar" }
                                     isImporting = false
                                 }
                             },
-                            enabled = !isImporting,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Usar este sitio")
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isImporting
+                        )
                     }
 
                     // No esta en el catalogo: formulario prerellenado.
                     community?.let { prefill ->
-                        HorizontalDivider(color = colors.divider, modifier = Modifier.padding(vertical = 12.dp))
+                        HorizontalDivider(color = colors.line, modifier = Modifier.padding(vertical = 12.dp))
+                        SectionTitle(text = "Añadir este sitio")
                         Text(
-                            text = "Añadir este sitio",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = "No esta en el catalogo. Se publicara cuando lo revisemos.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "No está en el catálogo. Se publicará cuando lo revisemos.",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colors.textSecondary
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        FormField(
+                            label = "Nombre",
                             value = communityName,
-                            onValueChange = { communityName = it },
-                            label = { Text("Nombre") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp)
+                            onValueChange = { communityName = it }
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        FormField(
+                            label = "Dirección",
                             value = address,
-                            onValueChange = { address = it },
-                            label = { Text("Direccion") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp)
+                            onValueChange = { address = it }
                         )
                         val lat = prefill.latitude
                         val lng = prefill.longitude
@@ -434,14 +421,13 @@ fun AddPlaceSheet(
                                 color = colors.textTertiary
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        PrimaryButton(
+                            text = "Enviar a revisión",
                             onClick = { submitCommunity() },
-                            enabled = !isCreating,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Enviar a revision")
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !isCreating
+                        )
                     }
 
                     if (isImporting || isResolving || isCreating) {
@@ -457,8 +443,8 @@ fun AddPlaceSheet(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Datos de lugares: (c) Overture Maps Foundation, CDLA-Permissive 2.0",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Datos de lugares: © Overture Maps Foundation, CDLA-Permissive 2.0",
+                    style = MaterialTheme.typography.labelSmall,
                     color = colors.textTertiary
                 )
             }
@@ -477,27 +463,27 @@ private fun SuggestionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
             imageVector = Icons.Default.Place,
             contentDescription = null,
-            tint = colors.primary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.mainText,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary
             )
             Text(
                 text = item.secondaryText,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = colors.textSecondary
             )
         }

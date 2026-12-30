@@ -124,18 +124,7 @@ internal val previewPlaces = listOf(
     previewPlaceNoData
 )
 
-internal val previewUserContributor = UserProfile(
-    name = "Ana Garcia",
-    badge = "Colaboradora",
-    contributorLevel = 3,
-    reviewCount = 47
-)
-
-internal val previewUserBasic = UserProfile(
-    name = "Carlos M.",
-    contributorLevel = 1,
-    reviewCount = 4
-)
+internal val previewUser = UserProfile(name = "Ana Garcia")
 
 // --- Fotos (galeria) --------------------------------------------------------
 

@@ -318,4 +318,75 @@ class ContributeViewModelTest {
         val vm = ContributeViewModel(placeId = 1L)
         assertNull(vm.state.value.question?.criterion)
     }
+
+    @Test
+    fun `tras publicar y cerrar la siguiente visita empieza de cero`() = runTest {
+        var questions = 0
+        ContributionApi.nextQuestionOverride = {
+            questions++
+            Result.success(Fixtures.nextQuestion())
+        }
+        SubmissionApi.saveOverride = { Result.success(Unit) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("hola")
+        vm.publish()
+        assertTrue(vm.state.value.published)
+
+        vm.finishVisit()
+        assertEquals(ContributeUiState(), vm.state.value)
+        assertEquals(1, questions)
+
+        vm.startVisit()
+        assertEquals(2, questions)
+        assertFalse(vm.state.value.published)
+        assertEquals("", vm.state.value.comment)
+        assertNotNull(vm.state.value.question)
+    }
+
+    @Test
+    fun `cerrar con un borrador sin publicar lo conserva`() = runTest {
+        var questions = 0
+        ContributionApi.nextQuestionOverride = {
+            questions++
+            Result.success(Fixtures.nextQuestion())
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("a medias")
+
+        vm.finishVisit()
+        vm.startVisit()
+
+        assertEquals("a medias", vm.state.value.comment)
+        assertEquals(1, questions)
+    }
+
+    @Test
+    fun `la primera visita no pide la pregunta dos veces`() = runTest {
+        var questions = 0
+        ContributionApi.nextQuestionOverride = {
+            questions++
+            Result.success(Fixtures.nextQuestion())
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.startVisit()
+        assertEquals(1, questions)
+    }
+
+    @Test
+    fun `al volver tras publicar se carga la valoracion actualizada`() = runTest {
+        loginAs()
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail()) }
+        SubmissionApi.saveOverride = { Result.success(Unit) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.onCommentChange("Comentario previo")
+        vm.publish()
+        vm.finishVisit()
+
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail().copy(mySubmission = mine())) }
+        vm.startVisit()
+
+        assertEquals("Comentario previo", vm.state.value.originalComment)
+        assertFalse(vm.state.value.hasChanges)
+    }
 }

@@ -1,8 +1,8 @@
 package org.s3m4su.accesspath.ui.landing
 
-import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
+import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.test.Fixtures
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -118,6 +118,93 @@ class PlaceFilterTest {
             categories = setOf(PlaceCategory.MUSEUM),
             states = setOf(AccessibilityState.GREEN)
         ).activeCount)
+    }
+
+    @Test
+    fun `activeCount cuenta cada tipo y cada estado por separado`() {
+        assertEquals(
+            2,
+            PlaceFilter(categories = setOf(PlaceCategory.MUSEUM, PlaceCategory.LIBRARY)).activeCount
+        )
+        assertEquals(
+            3,
+            PlaceFilter(
+                states = setOf(
+                    AccessibilityState.GREEN,
+                    AccessibilityState.YELLOW,
+                    AccessibilityState.NO_DATA
+                )
+            ).activeCount
+        )
+    }
+
+    @Test
+    fun `activeCount suma onlyFit y todo lo demas`() {
+        assertEquals(1, PlaceFilter(onlyFit = true).activeCount)
+        assertEquals(
+            7,
+            PlaceFilter(
+                categories = setOf(PlaceCategory.MUSEUM, PlaceCategory.LIBRARY),
+                states = setOf(AccessibilityState.GREEN),
+                criteria = setOf("acceso.entrada", "aseos.existe"),
+                onlyFit = true,
+                confirmedOnly = true
+            ).activeCount
+        )
+    }
+
+    @Test
+    fun `los pines usan el resultado personal y si no el estado general`() {
+        val list = listOf("1", "2", "3").map { p(id = it, overall = AccessibilityState.GREEN) }
+        val fits = mapOf(
+            1L to FitDto(placeId = 1, available = true, result = "no_encaja"),
+            2L to FitDto(placeId = 2, available = false, result = "no_encaja")
+        )
+        assertEquals(
+            listOf(AccessibilityState.RED, AccessibilityState.GREEN, AccessibilityState.GREEN),
+            list.withFitState(fits).map { it.overallState }
+        )
+    }
+
+    @Test
+    fun `confirmedOnly solo cuenta si hay criterios`() {
+        assertEquals(0, PlaceFilter(confirmedOnly = true).activeCount)
+        assertEquals(
+            2,
+            PlaceFilter(criteria = setOf("acceso.entrada"), confirmedOnly = true).activeCount
+        )
+    }
+
+    @Test
+    fun `onlyFit deja pasar solo lo que encaja o encaja con reservas`() {
+        val list = (1..6).map { p(id = it.toString()) }
+        val fits = mapOf(
+            1L to FitDto(placeId = 1, available = true, result = "encaja"),
+            2L to FitDto(placeId = 2, available = true, result = "con_reservas"),
+            3L to FitDto(placeId = 3, available = true, result = "no_encaja"),
+            4L to FitDto(placeId = 4, available = true, result = "faltan_datos"),
+            5L to FitDto(placeId = 5, available = false)
+        )
+
+        assertEquals(
+            listOf("1", "2"),
+            list.applyFilter(PlaceFilter(onlyFit = true), fits).map { it.id }
+        )
+        assertEquals(list, list.applyFilter(PlaceFilter(), fits))
+    }
+
+    @Test
+    fun `onlyFit sin resultados no deja pasar nada y se combina con el resto`() {
+        val list = listOf(p(id = "1", name = "Cafe"), p(id = "2", name = "Museo"))
+        assertEquals(emptyList(), list.applyFilter(PlaceFilter(onlyFit = true)))
+
+        val fits = listOf(1L, 2L).associateWith {
+            FitDto(placeId = it, available = true, result = "encaja")
+        }
+        assertEquals(
+            listOf("2"),
+            list.applyFilter(PlaceFilter(query = "museo", onlyFit = true), fits).map { it.id }
+        )
     }
 
     @Test

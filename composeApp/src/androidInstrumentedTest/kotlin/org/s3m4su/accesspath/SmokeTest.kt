@@ -3,6 +3,8 @@ package org.s3m4su.accesspath
 import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
@@ -39,6 +41,7 @@ class SmokeTest {
     @Test
     fun `app launches without crash and shows branding`() {
         composeRule.onNodeWithText("AccessPath").assertIsDisplayed()
-        composeRule.onNodeWithText("Iniciar sesion").assertIsDisplayed()
+        // El texto esta en el titulo y en el boton.
+        composeRule.onAllNodesWithText("Entrar").onFirst().assertIsDisplayed()
     }
 }

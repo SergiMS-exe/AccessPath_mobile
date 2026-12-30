@@ -6,15 +6,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * El menu lateral se quedo en navegacion basica: el perfil de accesibilidad y
- * el modo oscuro/claro se movieron a la pantalla de Configuracion.
+ * El menu lateral solo lleva a pantallas: el perfil de accesibilidad y el modo
+ * oscuro/claro viven en Configuracion.
  */
 class DrawerMenuItemTest {
 
     @Test
-    fun `el menu lateral expone inicio, guardados, valoraciones y configuracion`() {
+    fun `el menu lateral expone sus seis destinos en orden`() {
         assertEquals(
             listOf(
+                DrawerMenuItem.MAP,
+                DrawerMenuItem.PLACES,
                 DrawerMenuItem.HOME,
                 DrawerMenuItem.SAVED_PLACES,
                 DrawerMenuItem.MY_REVIEWS,

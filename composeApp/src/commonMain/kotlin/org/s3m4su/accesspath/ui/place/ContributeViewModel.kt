@@ -126,9 +126,35 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
     private var submissionJob: Job? = null
     private var commentTouched = false
 
+    // La pantalla se cerro sin nada pendiente: al volver se empieza de cero.
+    private var needsReload = false
+
     init {
         loadNextQuestion()
         loadMySubmission()
+    }
+
+    /** Al abrir la pantalla: recarga si la visita anterior quedo terminada. */
+    fun startVisit() {
+        if (!needsReload) return
+        needsReload = false
+        loadNextQuestion()
+        loadMySubmission()
+    }
+
+    /**
+     * Al cerrar la pantalla. El ViewModel sobrevive a la pantalla, asi que sin
+     * esto un sitio recien publicado se cerraria solo al volver a abrirlo. Un
+     * borrador sin publicar se conserva.
+     */
+    fun finishVisit() {
+        val current = _state.value
+        if (current.hasChanges && !current.published) return
+        questionJob?.cancel()
+        submissionJob?.cancel()
+        commentTouched = false
+        needsReload = true
+        _state.value = ContributeUiState()
     }
 
     /** Pide al backend la siguiente pregunta util (respeta depends_on y perfil). */

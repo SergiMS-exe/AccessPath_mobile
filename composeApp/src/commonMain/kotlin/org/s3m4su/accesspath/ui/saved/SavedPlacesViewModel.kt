@@ -70,7 +70,7 @@ class SavedPlacesViewModel(
                         it.copy(
                             loading = false,
                             error = e.message?.takeIf { msg -> msg.isNotBlank() }
-                                ?: "No se pudieron cargar los sitios guardados. Comprueba tu conexion."
+                                ?: "No se pudieron cargar los sitios guardados. Comprueba tu conexión."
                         )
                     }
                 }

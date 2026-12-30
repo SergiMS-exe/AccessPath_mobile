@@ -16,7 +16,6 @@ import org.s3m4su.accesspath.location.LocationService
 import org.s3m4su.accesspath.map.MapBounds
 import org.s3m4su.accesspath.test.Fixtures
 import org.s3m4su.accesspath.test.TestResets
-import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -206,8 +205,11 @@ class LandingViewModelTest {
         assertEquals(setOf(PlaceCategory.MUSEUM), vm.state.value.filter.categories)
         vm.onStatesChange(setOf(AccessibilityState.GREEN))
         assertEquals(setOf(AccessibilityState.GREEN), vm.state.value.filter.states)
+        vm.onOnlyFitChange(true)
+        assertTrue(vm.state.value.filter.onlyFit)
+        // Quitar filtros conserva el texto buscado.
         vm.onClearFilters()
-        assertEquals("", vm.state.value.filter.query)
+        assertEquals(PlaceFilter(query = "Museo"), vm.state.value.filter)
         assertTrue(vm.state.value.filter.categories.isEmpty())
         assertTrue(vm.state.value.filter.states.isEmpty())
     }
@@ -219,13 +221,6 @@ class LandingViewModelTest {
         assertEquals(true, vm.state.value.searchActive)
         vm.onSearchActiveChange(false)
         assertEquals(false, vm.state.value.searchActive)
-    }
-
-    @Test
-    fun `onMenuItemSelected updates selectedMenuItem`() = runTest {
-        val vm = LandingViewModel()
-        vm.onMenuItemSelected(DrawerMenuItem.MY_REVIEWS)
-        assertEquals(DrawerMenuItem.MY_REVIEWS, vm.state.value.selectedMenuItem)
     }
 
     @Test

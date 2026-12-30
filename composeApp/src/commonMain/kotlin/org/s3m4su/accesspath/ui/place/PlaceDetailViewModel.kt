@@ -25,19 +25,30 @@ data class PlaceDetailUiState(
     val userNeeds: Set<String> = emptySet(),
     /** Resultado personalizado "Apto para mi"; null si no hay sesion o fallo. */
     val fit: FitDto? = null,
-    val error: String? = null
+    val error: String? = null,
+    /** Guardado en favoritos; null si no hay sesion o aun no se sabe. */
+    val isSaved: Boolean? = null,
+    /** Aviso breve si no se pudo guardar o quitar de guardados. */
+    val savedError: String? = null
 )
 
 /** Carga GET /places/:id (desglose por dimension/criterio + comentarios + fotos). */
-class PlaceDetailViewModel : ViewModel() {
+class PlaceDetailViewModel(
+    private val savePlaceCall: suspend (Long) -> Result<Unit> = { PlaceApi.savePlace(it) },
+    private val unsavePlaceCall: suspend (Long) -> Result<Unit> = { PlaceApi.unsavePlace(it) }
+) : ViewModel() {
 
     private val _state = MutableStateFlow(PlaceDetailUiState())
     val state: StateFlow<PlaceDetailUiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var savedJob: Job? = null
+    private var toggleJob: Job? = null
     private var generation: Int = 0
+    private var currentPlaceId: Long? = null
 
     fun load(placeId: Long) {
+        currentPlaceId = placeId
         loadJob?.cancel()
         generation++
         val gen = generation
@@ -53,12 +64,15 @@ class PlaceDetailViewModel : ViewModel() {
             PlaceApi.detail(placeId)
                 .onSuccess { detail ->
                     if (gen != generation) return@onSuccess
-                    _state.value = PlaceDetailUiState(
-                        loading = false,
-                        detail = detail,
-                        userNeeds = needs,
-                        fit = fit
-                    )
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            detail = detail,
+                            userNeeds = needs,
+                            fit = fit,
+                            error = null
+                        )
+                    }
                 }
                 .onFailure {
                     if (gen != generation) return@onFailure
@@ -72,5 +86,47 @@ class PlaceDetailViewModel : ViewModel() {
                     }
                 }
         }
+        loadSaved(placeId)
     }
+
+    /** Averigua si el sitio esta en favoritos. Sin sesion o sin red, no se ofrece. */
+    private fun loadSaved(placeId: Long) {
+        savedJob?.cancel()
+        if (AuthRepository.state.value !is AuthState.Authenticated) {
+            _state.update { it.copy(isSaved = null) }
+            return
+        }
+        savedJob = viewModelScope.launch {
+            PlaceApi.savedPlaces().onSuccess { places ->
+                _state.update { it.copy(isSaved = places.any { p -> p.id == placeId.toString() }) }
+            }
+        }
+    }
+
+    /**
+     * Guarda o quita el sitio de favoritos de forma optimista: el icono cambia
+     * al instante y vuelve atras si la API falla.
+     */
+    fun toggleSaved() {
+        val placeId = currentPlaceId ?: return
+        val before = _state.value.isSaved ?: return
+        if (toggleJob?.isActive == true) return
+        // Una carga en curso traeria el valor anterior al toque.
+        savedJob?.cancel()
+        _state.update { it.copy(isSaved = !before, savedError = null) }
+        toggleJob = viewModelScope.launch {
+            val result = if (before) unsavePlaceCall(placeId) else savePlaceCall(placeId)
+            result.onFailure {
+                _state.update {
+                    it.copy(
+                        isSaved = before,
+                        savedError = if (before) "No se pudo quitar de guardados."
+                        else "No se pudo guardar el sitio."
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearSavedError() = _state.update { it.copy(savedError = null) }
 }

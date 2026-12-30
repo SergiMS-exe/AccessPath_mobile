@@ -136,13 +136,13 @@ fun PlaceBottomSheetNoDataPreview() {
 
 // --- DrawerMenu --------------------------------------------------------------
 
-@Preview(showBackground = true, name = "Drawer — Inicio seleccionado (Light)")
+@Preview(showBackground = true, name = "Drawer — Mapa seleccionado (Light)")
 @Composable
-fun DrawerMenuHomeLightPreview() {
+fun DrawerMenuMapLightPreview() {
     AccessPathTheme(darkTheme = false) {
         DrawerMenu(
-            userProfile = previewUserContributor,
-            selectedItem = DrawerMenuItem.HOME,
+            userProfile = previewUser,
+            selectedItem = DrawerMenuItem.MAP,
             onItemSelected = {},
             onLogout = {}
         )
@@ -154,7 +154,7 @@ fun DrawerMenuHomeLightPreview() {
 fun DrawerMenuSavedDarkPreview() {
     AccessPathTheme(darkTheme = true) {
         DrawerMenu(
-            userProfile = previewUserContributor,
+            userProfile = previewUser,
             selectedItem = DrawerMenuItem.SAVED_PLACES,
             onItemSelected = {},
             onLogout = {}
@@ -162,73 +162,48 @@ fun DrawerMenuSavedDarkPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Drawer — usuario basico")
+@Preview(showBackground = true, name = "Drawer — sin nombre, con boton de cerrar")
 @Composable
-fun DrawerMenuBasicUserPreview() {
+fun DrawerMenuNoNamePreview() {
     AccessPathTheme(darkTheme = false) {
         DrawerMenu(
-            userProfile = previewUserBasic,
+            userProfile = UserProfile(name = ""),
             selectedItem = DrawerMenuItem.MY_REVIEWS,
             onItemSelected = {},
-            onLogout = {}
+            onLogout = {},
+            onClose = {}
         )
     }
 }
 
-// --- Chips del semaforo ------------------------------------------------------
+// --- Cabecera y logo ----------------------------------------------------------
 
-@Preview(showBackground = true, name = "Semaforo — 4 estados (Light)")
+@Preview(showBackground = true, name = "Cabecera (Light)")
 @Composable
-fun AccessibilityStateChipsLightPreview() {
+fun ScreenHeaderLightPreview() {
     AccessPathTheme(darkTheme = false) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AccessibilityStateChip(state = AccessibilityState.GREEN)
-            AccessibilityStateChip(state = AccessibilityState.YELLOW)
-            AccessibilityStateChip(state = AccessibilityState.RED)
-            AccessibilityStateChip(state = AccessibilityState.NO_DATA)
-        }
+        ScreenHeader(title = "Mis valoraciones", onMenu = {})
     }
 }
 
-@Preview(showBackground = true, name = "Semaforo — 4 estados (Dark)", backgroundColor = 0xFF121212)
+@Preview(showBackground = true, name = "Cabecera (Dark)", backgroundColor = 0xFF121212)
 @Composable
-fun AccessibilityStateChipsDarkPreview() {
+fun ScreenHeaderDarkPreview() {
     AccessPathTheme(darkTheme = true) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            AccessibilityStateChip(state = AccessibilityState.GREEN)
-            AccessibilityStateChip(state = AccessibilityState.YELLOW)
-            AccessibilityStateChip(state = AccessibilityState.RED)
-            AccessibilityStateChip(state = AccessibilityState.NO_DATA)
-        }
+        ScreenHeader(title = "Mis valoraciones", onBack = {})
     }
 }
 
-// --- CategoryChips -----------------------------------------------------------
-
-@Preview(showBackground = true, name = "Category chips — varias categorias")
+@Preview(showBackground = true, name = "Logo — con y sin linea del camino")
 @Composable
-fun CategoryChipsPreview() {
+fun AppLogoPreview() {
     AccessPathTheme(darkTheme = false) {
-        Column(
+        Row(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryChip(category = "Cafeteria")
-                CategoryChip(category = "Museo")
-                CategoryChip(category = "Restaurante")
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CategoryChip(category = "Biblioteca")
-                CategoryChip(category = "Hotel")
-                CategoryChip(category = "Parque")
-            }
+            AppLogo(size = 40.dp)
+            AppLogo(size = 96.dp)
         }
     }
 }

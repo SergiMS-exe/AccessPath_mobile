@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,29 +20,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.RateReview
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
@@ -69,11 +66,13 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -97,27 +96,33 @@ import org.s3m4su.accesspath.data.accessibility.visibleCriteria
 import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
-import org.s3m4su.accesspath.map.MapViewWithMarkers
+import org.s3m4su.accesspath.data.dayMonthEs
 import org.s3m4su.accesspath.map.openInGoogleMaps
 import org.s3m4su.accesspath.ui.components.GalleryPhoto
+import org.s3m4su.accesspath.ui.components.GroupCard
+import org.s3m4su.accesspath.ui.components.HeaderBar
+import org.s3m4su.accesspath.ui.components.HeaderTitle
+import org.s3m4su.accesspath.ui.components.LinkText
 import org.s3m4su.accesspath.ui.components.PhotoGallery
 import org.s3m4su.accesspath.ui.components.PhotoLightbox
 import org.s3m4su.accesspath.ui.components.PlacePin
-import org.s3m4su.accesspath.ui.components.RemotePhoto
+import org.s3m4su.accesspath.ui.components.PrimaryButton
 import org.s3m4su.accesspath.ui.components.ReportBlockActions
+import org.s3m4su.accesspath.ui.components.SectionTitle
 import org.s3m4su.accesspath.ui.components.SkeletonBlock
 import org.s3m4su.accesspath.ui.components.SkeletonLayout
 import org.s3m4su.accesspath.ui.components.markerColor
 import org.s3m4su.accesspath.ui.components.rememberDelayedLoading
+import org.s3m4su.accesspath.ui.components.softBgColor
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 /**
- * Detalle de un lugar (consumo). En la ficha: tarjeta unica de accesibilidad
- * (veredicto de "Apto para mi" si hay perfil y lineas por estado) y acceso al
- * desglose completo a pantalla completa con secciones plegables. Debajo,
- * "Que cuenta la gente" ya visible sin scroll infinito. Nada de medias ni
- * numeros globales.
+ * Ficha de un sitio. Orden: cabecera (nombre, direccion, como llegar), tarjeta
+ * de accesibilidad con fondo segun el veredicto, "Contar mi experiencia",
+ * fotos y comentarios. El desglose completo se abre a pantalla completa. Nada
+ * de medias ni numeros globales.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PlaceDetailScreen(
     place: Place,
@@ -158,6 +163,8 @@ fun PlaceDetailScreen(
             )
         )
     }
+    val name = detail?.name?.takeIf { it.isNotBlank() } ?: place.name
+    val address = detail?.address?.takeIf { it.isNotBlank() } ?: place.address
     val dimensions = detail?.accessibility?.dimensions ?: place.dimensions
     val galleryPhotos = remember(detail) {
         detail?.submissions.orEmpty().flatMap { submission ->
@@ -170,215 +177,216 @@ fun PlaceDetailScreen(
             }
         }
     }
+    val openPhoto: (String) -> Unit = { url ->
+        val target = galleryPhotos.indexOfFirst { it.url == url }
+        if (target >= 0) lightboxIndex = target
+    }
 
     // Valoracion propia entregada por el servidor (my_submission): nunca se
     // deduce de la lista publica ni por nombre de usuario.
     val mySubmission: MySubmission? = detail?.mySubmission
 
-    // Snackbar para confirmar "Direccion copiada" al tocar la direccion.
+    // Avisos breves: direccion copiada, denuncia enviada, fallo al guardar.
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val notify: (String) -> Unit = { text ->
+        coroutineScope.launch { snackbarHostState.showSnackbar(text) }
+    }
+
+    LaunchedEffect(state.savedError) {
+        val message = state.savedError ?: return@LaunchedEffect
+        notify(message)
+        viewModel.clearSavedError()
+    }
 
     Box(modifier = modifier.fillMaxSize().background(colors.background)) {
-        Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-            // Cabecera con boton de volver
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Volver",
-                        tint = colors.iconTint
-                    )
+        Column(modifier = Modifier.fillMaxSize()) {
+            HeaderBar(
+                onBack = onBack,
+                actions = {
+                    val saved = state.isSaved
+                    if (hasSession && saved != null) {
+                        SaveToggle(saved = saved, onToggle = viewModel::toggleSaved)
+                    }
                 }
-                Text(
-                    text = place.name,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1
-                )
-            }
+            )
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
             ) {
-                PhotoGallery(
-                    photos = galleryPhotos,
-                    onPhotoClick = { index -> lightboxIndex = index },
-                    onAddPhoto = { onContribute(place, ContributeEntry.Photo) }
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 1) Tarjeta unica de ubicacion: minimapa con el sitio centrado
-                //    y la direccion debajo. Tocar la direccion la copia al
-                //    portapapeles y muestra un Snackbar confirmando.
-                LocationCard(
-                    place = place,
-                    address = detail?.address ?: place.address,
-                    onAddressClick = {
-                        clipboard.setText(AnnotatedString(detail?.address ?: place.address))
-                        coroutineScope.launch {
-                            snackbarHostState.showSnackbar("Direccion copiada")
-                        }
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // 2) Tarjeta unica de accesibilidad: veredicto de "Apto para mi"
-                //    (si hay perfil) y lineas del semaforo, con acceso al
-                //    desglose completo a pantalla completa.
-                AccessibilityCard(
-                    dimensions = dimensions,
-                    fit = state.fit,
-                    hasSession = hasSession,
-                    loading = state.loading,
-                    showSkeleton = showSkeleton,
-                    onOpenDetail = { showAccessibilityDialog = true },
-                    onOpenProfile = onOpenProfile,
-                    onContribute = { onContribute(place, ContributeEntry.Rating) }
-                )
-
-                // 3) Descripcion (si existe), tambien en su propia tarjeta.
-                (detail?.description ?: place.description)?.takeIf { it.isNotBlank() }?.let { description ->
-                    Spacer(modifier = Modifier.height(12.dp))
-                    DescriptionCard(description = description)
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                state.error?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier
-                            .padding(bottom = 8.dp)
-                            .semantics { liveRegion = LiveRegionMode.Assertive }
-                    )
-                }
-
-                // Acciones: la experiencia es la unica puerta de escritura.
-                if (mySubmission != null) {
-                    MyRatingBadge(
-                        submission = mySubmission,
-                        onOpen = { onContribute(place, ContributeEntry.Rating) }
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = { onContribute(place, ContributeEntry.Rating) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
+                HeaderTitle(title = name) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                        if (address.isNotBlank()) {
+                            Text(
+                                text = address,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.textSecondary,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
-                            Text(text = "Editar mi experiencia", fontWeight = FontWeight.Medium)
                         }
-                    }
-                } else {
-                    Button(
-                        onClick = { onContribute(place, ContributeEntry.Rating) },
-                        enabled = !state.loading,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary)
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.RateReview,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(text = "Cuenta tu experiencia", fontWeight = FontWeight.Medium)
+                        LinkText(
+                            text = "Cómo llegar",
+                            onClick = {
+                                openInGoogleMaps(place.latitude, place.longitude, name, address)
+                            }
+                        )
+                        if (address.isNotBlank()) {
+                            IconButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(address))
+                                    notify("Dirección copiada")
+                                },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ContentCopy,
+                                    contentDescription = "Copiar dirección",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // Que cuenta la gente — ahora visible sin atravesar el desglose.
-                val submissions = detail?.submissions.orEmpty()
-                SectionTitle(
-                    text = if (submissions.isEmpty()) "Qué cuenta la gente"
-                    else "Qué cuenta la gente (${submissions.size})"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (state.loading || showSkeleton) {
-                    SkeletonLayout(
-                        show = showSkeleton,
-                        loadingLabel = "Cargando comentarios",
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            SubmissionCardSkeleton(withPhotos = true)
-                            SubmissionCardSkeleton(withPhotos = false)
-                        }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, top = 22.dp)
+                ) {
+                    state.error?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.error,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }
+                        )
+                        LinkText(
+                            text = "Reintentar",
+                            onClick = { place.id.toLongOrNull()?.let(viewModel::load) }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                } else if (submissions.isEmpty()) {
-                    EmptySubmissions(
-                        onClick = { onContribute(place, ContributeEntry.Comment) }
+
+                    AccessibilityCard(
+                        dimensions = dimensions,
+                        fit = state.fit,
+                        hasSession = hasSession,
+                        loading = state.loading,
+                        showSkeleton = showSkeleton,
+                        onOpenDetail = { showAccessibilityDialog = true },
+                        onOpenProfile = onOpenProfile
                     )
-                } else {
-                    // Antes de los comentarios, pista clara de que se puede
-                    // aportar un comentario propio (opcional).
-                    AddCommentPromptCard(
-                        onClick = { onContribute(place, ContributeEntry.Comment) }
+
+                    (detail?.description ?: place.description)?.takeIf { it.isNotBlank() }?.let { description ->
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+
+                    // La experiencia es la unica puerta de escritura.
+                    PrimaryButton(
+                        text = if (mySubmission != null) "Editar mi experiencia" else "Contar mi experiencia",
+                        onClick = { onContribute(place, ContributeEntry.Rating) },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = mySubmission != null || !state.loading
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        submissions.forEach { submission ->
-                            SubmissionCard(
-                                submission = submission,
-                                onPhotoClick = { url ->
-                                    val target = galleryPhotos.indexOfFirst { it.url == url }
-                                    if (target >= 0) lightboxIndex = target
+                    dayMonthEs(mySubmission?.createdAt)?.let { date ->
+                        Text(
+                            text = "Publicada el $date",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+
+                    // Sin detalle no se sabe si hay fotos o comentarios: no se
+                    // afirma que esten vacios.
+                    if (detail != null || state.loading || showSkeleton) {
+                        Spacer(modifier = Modifier.height(24.dp))
+                        if (detail == null) {
+                            SkeletonLayout(
+                                show = showSkeleton,
+                                loadingLabel = "Cargando fotos",
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    repeat(3) {
+                                        SkeletonBlock(
+                                            modifier = Modifier.weight(1f).height(96.dp),
+                                            shape = RoundedCornerShape(10.dp)
+                                        )
+                                    }
                                 }
-                            )
-                            ReportBlockActions(
-                                submissionId = submission.id,
-                                authorName = submission.authorName,
-                                hasComment = !submission.comment.isNullOrBlank(),
-                                photos = submission.photos,
-                                onBlocked = { place.id.toLongOrNull()?.let(viewModel::load) }
+                            }
+                        } else {
+                            PhotoGallery(
+                                photos = galleryPhotos,
+                                onPhotoClick = { index -> lightboxIndex = index },
+                                onAddPhoto = { onContribute(place, ContributeEntry.Photo) }
                             )
                         }
+
+                        Spacer(modifier = Modifier.height(24.dp))
+                        SectionTitle(text = "Comentarios")
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val submissions = detail?.submissions.orEmpty()
+                        if (state.loading || showSkeleton) {
+                            SkeletonLayout(
+                                show = showSkeleton,
+                                loadingLabel = "Cargando comentarios",
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(28.dp)
+                                ) {
+                                    repeat(2) { CommentSkeleton() }
+                                }
+                            }
+                        } else if (submissions.isEmpty()) {
+                            Text(
+                                text = "Aún no hay comentarios.",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = colors.textSecondary
+                            )
+                            LinkText(
+                                text = "Escribir el primero",
+                                onClick = { onContribute(place, ContributeEntry.Comment) }
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                submissions.forEach { submission ->
+                                    CommentItem(
+                                        submission = submission,
+                                        onPhotoClick = openPhoto,
+                                        onNotice = notify,
+                                        onBlocked = { place.id.toLongOrNull()?.let(viewModel::load) }
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                    Spacer(modifier = Modifier.height(24.dp))
+                    ReportBlockActions(placeId = place.id.toLongOrNull())
+                    Spacer(modifier = Modifier.navigationBarsPadding().height(24.dp))
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-                ReportBlockActions(
-                    placeId = place.id.toLongOrNull(),
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-
-                Spacer(modifier = Modifier.height(32.dp))
             }
         }
 
@@ -391,12 +399,11 @@ fun PlaceDetailScreen(
             )
         }
 
-        // Snackbar anclado abajo: usado por la direccion copiable para confirmar
-        // que la accion se ha realizado.
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .semantics { liveRegion = LiveRegionMode.Polite }
         )
     }
@@ -429,111 +436,31 @@ fun PlaceDetailScreen(
             }
         )
     }
-
 }
 
-/**
- * Tarjeta unica de ubicacion: minimapa con el sitio centrado y su marcador de
- * semaforo, y debajo la direccion copiable (el SnackbarHost del padre muestra
- * la confirmacion). El icono Copy aparece al final para reforzar la pista
- * visual sin contaminar la lectura normal.
- */
+/** Boton de guardar en favoritos: se anuncia con su estado, no solo con el icono. */
 @Composable
-private fun LocationCard(
-    place: Place,
-    address: String,
-    onAddressClick: () -> Unit
-) {
+private fun SaveToggle(saved: Boolean, onToggle: () -> Unit) {
     val colors = AccessPathTheme.colors
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth()
+    IconToggleButton(
+        checked = saved,
+        onCheckedChange = { onToggle() },
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { stateDescription = if (saved) "Guardado" else "No guardado" }
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .background(colors.surfaceVariant)
-            ) {
-                MapViewWithMarkers(
-                    modifier = Modifier.fillMaxSize(),
-                    latitude = place.latitude,
-                    longitude = place.longitude,
-                    zoom = 16f,
-                    places = listOf(place),
-                    onPlaceClick = {},
-                    onCameraIdle = null,
-                    onMapClick = null
-                )
-
-                // Capa clicable sobre el minimapa: abre Google Maps en este sitio.
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(onClickLabel = "Abrir en Google Maps") {
-                            openInGoogleMaps(place.latitude, place.longitude, place.name, address)
-                        },
-                    contentAlignment = Alignment.BottomEnd
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = colors.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Map,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Abrir en Google Maps",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onAddressClick() }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = address,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    imageVector = Icons.Filled.ContentCopy,
-                    contentDescription = "Copiar direccion",
-                    tint = colors.iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
+        Icon(
+            imageVector = if (saved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+            contentDescription = "Guardar sitio",
+            tint = if (saved) colors.primary else colors.iconTint
+        )
     }
 }
 
 /**
  * Tarjeta unica de accesibilidad de la ficha: une el veredicto de "Apto para
- * mi" (si hay perfil) y el resumen del semaforo en una sola pieza. Sin datos
- * avisa y ofrece contar la experiencia.
+ * mi" (si hay perfil) y el resumen del semaforo en una sola pieza. El fondo
+ * suave acompana al veredicto; sin veredicto queda en surface con linea.
  */
 @Composable
 private fun AccessibilityCard(
@@ -544,7 +471,6 @@ private fun AccessibilityCard(
     showSkeleton: Boolean,
     onOpenDetail: () -> Unit,
     onOpenProfile: () -> Unit,
-    onContribute: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = AccessPathTheme.colors
@@ -554,11 +480,11 @@ private fun AccessibilityCard(
         }
     }
     val fitAvailable = fit?.available == true
-    val verdictState = if (fitAvailable) fit?.result?.let { fitResultState(it) } else null
-    val title = if (fitAvailable && fit?.result != null) {
-        fitDisplayLabel(fit) ?: "Accesibilidad"
-    } else {
-        "Accesibilidad"
+    val verdictState = if (fitAvailable && hasAnyData) fit?.result?.let { fitResultState(it) } else null
+    val title = when {
+        !hasAnyData -> "Aún no hay datos de accesibilidad"
+        fitAvailable && fit?.result != null -> fitDisplayLabel(fit) ?: "Accesibilidad"
+        else -> "Accesibilidad"
     }
     val lines = remember(dimensions, fit, hasAnyData) {
         when {
@@ -578,87 +504,40 @@ private fun AccessibilityCard(
     }
     val isLoadingEmpty = (loading || showSkeleton) && dimensions.isEmpty()
 
+    if (isLoadingEmpty) {
+        AccessibilityCardSkeleton(showSkeleton = showSkeleton, modifier = modifier)
+        return
+    }
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 2.dp,
+        shape = RoundedCornerShape(14.dp),
+        color = verdictState?.softBgColor() ?: colors.surface,
+        border = if (verdictState == null) BorderStroke(1.dp, colors.line) else null,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 18.dp, end = 18.dp, top = 20.dp, bottom = 8.dp)
         ) {
-            if (isLoadingEmpty) {
-                SkeletonLayout(
-                    show = showSkeleton,
-                    loadingLabel = "Cargando accesibilidad",
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.6f).height(24.dp))
-                        repeat(2) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SkeletonBlock(modifier = Modifier.size(12.dp), shape = CircleShape)
-                                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(17.dp))
-                            }
-                        }
-                    }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                verdictState?.let { verdict ->
+                    PlacePin(state = verdict, width = 22.dp)
                 }
-            } else if (!hasAnyData) {
                 Text(
-                    text = "Aún no hay datos de accesibilidad",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 24.sp,
-                        lineHeight = 29.sp
-                    ),
-                    fontWeight = FontWeight.SemiBold,
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
                     color = colors.textPrimary,
-                    modifier = Modifier.semantics { heading() }
+                    modifier = Modifier.weight(1f).semantics { heading() }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onContribute,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                ) {
-                    Text(
-                        text = "Contar mi experiencia",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            } else {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    verdictState?.let { state ->
-                        PlacePin(state = state, width = 22.dp)
-                    }
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 24.sp,
-                            lineHeight = 29.sp
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.textPrimary,
-                        modifier = Modifier.semantics { heading() }
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            }
+
+            if (lines.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     lines.forEach { line ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -674,19 +553,13 @@ private fun AccessibilityCard(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = line.state.label,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontSize = 17.sp,
-                                        lineHeight = 22.sp
-                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = colors.textPrimary
                                 )
                                 Text(
                                     text = line.text,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontSize = 17.sp,
-                                        lineHeight = 23.sp
-                                    ),
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = colors.textSecondary
                                 )
                             }
@@ -696,113 +569,84 @@ private fun AccessibilityCard(
             }
 
             if (invite != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                HorizontalDivider(color = colors.line)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = invite,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp,
-                        lineHeight = 21.sp
-                    ),
+                    style = MaterialTheme.typography.bodyLarge,
                     color = colors.textSecondary
                 )
+                LinkText(text = "Ir a mi perfil de accesibilidad", onClick = onOpenProfile)
+            }
+
+            if (hasAnyData) {
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clickable(role = Role.Button, onClick = onOpenProfile),
+                        .heightIn(min = 56.dp)
+                        .clickable(
+                            enabled = !loading,
+                            role = Role.Button,
+                            onClick = onOpenDetail
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Ir a mi perfil de accesibilidad",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp
-                        ),
+                        text = "Ver toda la accesibilidad",
+                        style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = colors.primary,
-                        textDecoration = TextDecoration.Underline
+                        color = if (loading) colors.textSecondary else colors.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ChevronRight,
+                        contentDescription = null,
+                        tint = if (loading) colors.textSecondary else colors.primary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .clickable(
-                        enabled = !loading,
-                        role = Role.Button,
-                        onClick = onOpenDetail
-                    ),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Ver toda la accesibilidad",
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 22.sp
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (loading) colors.textTertiary else colors.primary
-                )
-                Icon(
-                    imageVector = Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = if (loading) colors.textTertiary else colors.primary,
-                    modifier = Modifier.size(22.dp)
-                )
+            } else {
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
 }
 
-/**
- * Tarjeta de descripcion libre del lugar. Separada de direccion y semaforo
- * para que la jerarquia sea: cabecera (nombre) → direccion → accesibilidad →
- * descripcion → comentarios.
- */
+/** Silueta de la tarjeta de accesibilidad mientras no hay nada que pintar. */
 @Composable
-private fun DescriptionCard(description: String) {
-    val colors = AccessPathTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = description,
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.textSecondary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
-        )
+private fun AccessibilityCardSkeleton(showSkeleton: Boolean, modifier: Modifier = Modifier) {
+    GroupCard(modifier = modifier.fillMaxWidth()) {
+        SkeletonLayout(
+            show = showSkeleton,
+            loadingLabel = "Cargando accesibilidad",
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.6f).height(24.dp))
+                repeat(2) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SkeletonBlock(modifier = Modifier.size(12.dp), shape = CircleShape)
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(17.dp))
+                    }
+                }
+            }
+        }
     }
 }
-
-private val MONTHS_ES = listOf(
-    "enero", "febrero", "marzo", "abril", "mayo", "junio",
-    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
-)
 
 private data class CriterionPhoto(
     val url: String,
     val label: String?,
     val contributionId: Long?
 )
-
-private fun dayMonth(raw: String?): String? {
-    if (raw.isNullOrBlank()) return null
-    val parts = raw.take(10).split("-")
-    if (parts.size != 3) return null
-    if (parts[0].length != 4 || parts[0].toIntOrNull() == null) return null
-    val month = parts[1].toIntOrNull() ?: return null
-    val day = parts[2].toIntOrNull() ?: return null
-    if (month !in 1..12 || day !in 1..31) return null
-    return "$day de ${MONTHS_ES[month - 1]}"
-}
 
 private fun normalizePhotoLabel(raw: String?): String? = when (raw?.trim()?.lowercase()) {
     "entrada", "entrance" -> "entrada"
@@ -871,7 +715,7 @@ private fun AccessibilityDetailDialog(
             .mapNotNull { it.confidence.lastContributionAt }
         (dates + listOfNotNull(fit?.lastDataAt)).maxOrNull()
     }
-    val lastDataText = remember(lastDataRaw) { dayMonth(lastDataRaw) }
+    val lastDataText = remember(lastDataRaw) { dayMonthEs(lastDataRaw) }
     val footerText = if (lastDataText != null) {
         "Último dato: $lastDataText. Es orientativo, confírmalo con el sitio antes de ir."
     } else {
@@ -901,13 +745,10 @@ private fun AccessibilityDetailDialog(
                 ) {
                     Text(
                         text = "Toda la accesibilidad",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontSize = 24.sp,
-                            lineHeight = 29.sp
-                        ),
+                        style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = colors.textPrimary,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).semantics { heading() }
                     )
                     OutlinedButton(
                         onClick = onDismiss,
@@ -928,10 +769,7 @@ private fun AccessibilityDetailDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = "Cerrar",
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 16.sp,
-                                lineHeight = 20.sp
-                            ),
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -952,10 +790,7 @@ private fun AccessibilityDetailDialog(
                         ) {
                             Text(
                                 text = "Este sitio todavía no tiene datos de accesibilidad.",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 17.sp,
-                                    lineHeight = 24.sp
-                                ),
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = colors.textSecondary,
                                 modifier = Modifier.padding(16.dp)
                             )
@@ -963,7 +798,7 @@ private fun AccessibilityDetailDialog(
                     } else {
                         Row(
                             modifier = Modifier
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .clickable(role = Role.Button) {
                                     expanded = if (allOpen) {
                                         emptySet()
@@ -975,10 +810,7 @@ private fun AccessibilityDetailDialog(
                         ) {
                             Text(
                                 text = if (allOpen) "Cerrar todo" else "Abrir todo",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 17.sp,
-                                    lineHeight = 22.sp
-                                ),
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = colors.primary,
                                 textDecoration = TextDecoration.Underline
                             )
@@ -1007,17 +839,14 @@ private fun AccessibilityDetailDialog(
 
                     Text(
                         text = footerText,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 17.sp,
-                            lineHeight = 24.sp
-                        ),
+                        style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 44.dp)
+                            .heightIn(min = 48.dp)
                             .clickable(role = Role.Button) {
                                 onDismiss()
                                 onOpenPriorities()
@@ -1026,10 +855,7 @@ private fun AccessibilityDetailDialog(
                     ) {
                         Text(
                             text = "Cambiar mis prioridades",
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 17.sp,
-                                lineHeight = 22.sp
-                            ),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = colors.primary,
                             textDecoration = TextDecoration.Underline
                         )
@@ -1072,10 +898,7 @@ private fun AccessibilitySection(
             ) {
                 Text(
                     text = dimension.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 18.sp,
-                        lineHeight = 24.sp
-                    ),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary
                 )
@@ -1091,10 +914,7 @@ private fun AccessibilitySection(
                     )
                     Text(
                         text = summary.text,
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontSize = 16.sp,
-                            lineHeight = 22.sp
-                        ),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
                 }
@@ -1159,10 +979,7 @@ private fun CriterionDetailRow(
         ) {
             Text(
                 text = name,
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 17.sp,
-                    lineHeight = 24.sp
-                ),
+                style = MaterialTheme.typography.bodyLarge,
                 color = colors.textSecondary,
                 modifier = Modifier.weight(1f)
             )
@@ -1172,10 +989,7 @@ private fun CriterionDetailRow(
             ) {
                 Text(
                     text = answer ?: stateLabel,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 17.sp,
-                        lineHeight = 24.sp
-                    ),
+                    style = MaterialTheme.typography.bodyLarge,
                     color = colors.textPrimary,
                     textAlign = TextAlign.End
                 )
@@ -1190,10 +1004,7 @@ private fun CriterionDetailRow(
         if (criterion.conflict) {
             Text(
                 text = "Opiniones divididas",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp
-                ),
+                style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary,
                 textAlign = TextAlign.End,
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp)
@@ -1204,15 +1015,12 @@ private fun CriterionDetailRow(
             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                 TextButton(
                     onClick = { onPhotoClick(matchingPhotos.first().url) },
-                    modifier = Modifier.heightIn(min = 44.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp)
                 ) {
                     Text(
                         text = "Ver $count ${if (count == 1) "foto" else "fotos"}",
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp
-                        ),
+                        style = MaterialTheme.typography.bodySmall,
                         color = colors.primary,
                         textDecoration = TextDecoration.Underline
                     )
@@ -1222,313 +1030,70 @@ private fun CriterionDetailRow(
     }
 }
 
-/** Tarjeta de "que cuenta la gente": autor, comentario y fotos. */
+/** Comentario plano: nombre y fecha, menu de moderacion, texto y acceso a sus fotos. */
 @Composable
-private fun SubmissionCard(
+private fun CommentItem(
     submission: PlaceSubmission,
-    onPhotoClick: (String) -> Unit = {},
-    modifier: Modifier = Modifier
+    onPhotoClick: (String) -> Unit,
+    onNotice: (String) -> Unit,
+    onBlocked: () -> Unit
 ) {
     val colors = AccessPathTheme.colors
+    val date = dayMonthEs(submission.createdAt)
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(colors.primary.copy(alpha = 0.15f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = submission.authorName.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.primary
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = submission.authorName,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = colors.textPrimary
-                    )
-                    submission.createdAt?.let { date ->
-                        Text(
-                            text = date.take(10),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textTertiary
-                        )
-                    }
-                }
-            }
-
-            submission.comment?.let { comment ->
-                Text(
-                    text = comment,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary
-                )
-            }
-
-            if (submission.photos.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    itemsIndexed(submission.photos) { _, photo ->
-                        val alt = photo.altText(submission.authorName)
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable(onClickLabel = "Ampliar $alt") { onPhotoClick(photo.url) }
-                        ) {
-                            RemotePhoto(
-                                url = photo.displayUrl,
-                                contentDescription = alt,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Tarjeta skeleton con la misma silueta que [SubmissionCard]. */
-@Composable
-private fun SubmissionCardSkeleton(withPhotos: Boolean) {
-    val colors = AccessPathTheme.colors
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 1.dp
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SkeletonBlock(modifier = Modifier.size(40.dp), shape = CircleShape)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    SkeletonBlock(modifier = Modifier.width(140.dp).height(16.dp))
-                    SkeletonBlock(modifier = Modifier.width(88.dp).height(12.dp))
-                }
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                SkeletonBlock(modifier = Modifier.fillMaxWidth().height(14.dp))
-                SkeletonBlock(modifier = Modifier.fillMaxWidth().height(14.dp))
-                SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(14.dp))
-            }
-            if (withPhotos) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SkeletonBlock(
-                        modifier = Modifier.size(72.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                    SkeletonBlock(
-                        modifier = Modifier.size(72.dp),
-                        shape = RoundedCornerShape(12.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.Medium,
-        color = AccessPathTheme.colors.textPrimary
-    )
-}
-
-/**
- * Pista tocable que aparece antes de los comentarios existentes para indicar
- * que cualquiera puede aportar tambien su propio comentario (opcional).
- */
-@Composable
-private fun AddCommentPromptCard(onClick: () -> Unit) {
-    val colors = AccessPathTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surface)
-            .clickable(onClickLabel = "Añadir un comentario") { onClick() }
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Edit,
-                contentDescription = null,
-                tint = colors.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "Añade tu comentario",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = colors.textPrimary
-            )
-            Text(
-                text = "¿Has estado aquí? Cuenta tu experiencia. Es opcional.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary
-            )
-        }
-    }
-}
-
-@Composable
-private fun EmptySubmissions(onClick: () -> Unit = {}) {
-    val colors = AccessPathTheme.colors
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Añadir un comentario") { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surfaceVariant
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "Aún nadie ha contado nada",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = colors.textSecondary
-            )
-            Text(
-                text = "Sé la primera persona en valorar la accesibilidad de este sitio.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textTertiary
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Edit,
-                    contentDescription = null,
-                    tint = colors.primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = "Toca para añadir un comentario",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.primary
-                )
-            }
-        }
-    }
-}
-
-/**
- * Indicador compacto de "ya has valorado este sitio". Chip + texto resumen
- * (fecha, respuestas y fotos). Tocable: abre la pantalla unica de experiencia
- * para editar lo publicado.
- */
-@Composable
-private fun MyRatingBadge(
-    submission: MySubmission,
-    onOpen: () -> Unit
-) {
-    val colors = AccessPathTheme.colors
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Editar mi experiencia") { onOpen() },
-        shape = RoundedCornerShape(16.dp),
-        color = colors.surface,
-        tonalElevation = 1.dp
-    ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                tint = colors.success,
-                modifier = Modifier.size(20.dp)
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Tu valoración",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.textPrimary
-                )
-                val parts = buildList {
-                    submission.createdAt?.let { add("publicada el ${it.take(10)}") }
-                    if (submission.answers.isNotEmpty()) {
-                        add("${submission.answers.size} respuesta${if (submission.answers.size == 1) "" else "s"}")
-                    }
-                    if (submission.photos.isNotEmpty()) {
-                        add("${submission.photos.size} foto${if (submission.photos.size == 1) "" else "s"}")
-                    }
-                    submission.comment?.takeIf { it.isNotBlank() }?.let { add("con comentario") }
-                }
-                if (parts.isNotEmpty()) {
-                    Text(
-                        text = parts.joinToString(" · "),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textTertiary
-                    )
-                }
-            }
             Text(
-                text = "Editar",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Medium,
-                color = colors.primary
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
+                        append(submission.authorName)
+                    }
+                    if (date != null) append(" $date")
+                },
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary,
+                modifier = Modifier.weight(1f)
+            )
+            ReportBlockActions(
+                submissionId = submission.id,
+                authorName = submission.authorName,
+                hasComment = !submission.comment.isNullOrBlank(),
+                photos = submission.photos,
+                onBlocked = onBlocked,
+                asMenu = true,
+                onNotice = onNotice
             )
         }
+        submission.comment?.takeIf { it.isNotBlank() }?.let { comment ->
+            Text(
+                text = comment,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textPrimary
+            )
+        }
+        val firstPhoto = submission.photos.firstOrNull()
+        if (firstPhoto != null) {
+            val count = submission.photos.size
+            LinkText(
+                text = if (count == 1) "Ver su foto" else "Ver sus $count fotos",
+                onClick = { onPhotoClick(firstPhoto.url) }
+            )
+        }
+    }
+}
+
+/** Silueta de [CommentItem] mientras carga. */
+@Composable
+private fun CommentSkeleton() {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        SkeletonBlock(modifier = Modifier.width(190.dp).height(17.dp))
+        SkeletonBlock(modifier = Modifier.fillMaxWidth().height(15.dp))
+        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.7f).height(15.dp))
     }
 }

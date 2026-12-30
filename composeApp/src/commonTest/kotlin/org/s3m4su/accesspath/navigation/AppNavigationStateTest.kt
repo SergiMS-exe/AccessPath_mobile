@@ -3,6 +3,7 @@ package org.s3m4su.accesspath.navigation
 import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.test.Fixtures
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
+import org.s3m4su.accesspath.ui.defaultLocation
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,10 +73,28 @@ class AppNavigationStateTest {
         assertEquals(listOf(AppScreen.Landing, AppScreen.Settings), nav.stack)
 
         nav.onDrawerItemSelected(DrawerMenuItem.HOME)
-        assertEquals(listOf(AppScreen.Landing), nav.stack)
+        assertEquals(listOf(AppScreen.Landing, AppScreen.Home), nav.stack)
 
         nav.onDrawerItemSelected(DrawerMenuItem.MY_REVIEWS)
+        assertEquals(listOf(AppScreen.Landing, AppScreen.MyReviews), nav.stack)
+
+        nav.onDrawerItemSelected(DrawerMenuItem.MAP)
         assertEquals(listOf(AppScreen.Landing), nav.stack)
+    }
+
+    @Test
+    fun `lugares se abre alrededor del ultimo centro del mapa`() {
+        val nav = AppNavigationState(AppScreen.Landing)
+
+        nav.onDrawerItemSelected(DrawerMenuItem.PLACES)
+        assertEquals(listOf(AppScreen.Landing, AppScreen.NearbyPlaces(defaultLocation)), nav.stack)
+
+        nav.mapCenter = Location(40.4, -3.7)
+        nav.onDrawerItemSelected(DrawerMenuItem.PLACES)
+        assertEquals(
+            listOf(AppScreen.Landing, AppScreen.NearbyPlaces(Location(40.4, -3.7))),
+            nav.stack
+        )
     }
 
     @Test
@@ -88,6 +107,8 @@ class AppNavigationStateTest {
         assertTrue(AppScreen.Priorities.isModal)
         assertTrue(AppScreen.Settings.isModal)
         assertTrue(AppScreen.SavedPlaces.isModal)
+        assertTrue(AppScreen.Home.isModal)
+        assertTrue(AppScreen.MyReviews.isModal)
 
         assertFalse(AppScreen.Auth.isModal)
         assertFalse(AppScreen.Landing.isModal)

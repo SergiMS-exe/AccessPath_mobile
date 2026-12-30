@@ -8,11 +8,13 @@ import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.ProfileApi
 import org.s3m4su.accesspath.data.api.SubmissionApi
 import org.s3m4su.accesspath.data.auth.AuthRepository
+import org.s3m4su.accesspath.data.reviews.MyReviewsStore
 
 object TestResets {
 
     fun all() {
         AuthRepository.reset(FakeSettings())
+        MyReviewsStore.reset(FakeSettings())
         PlaceApi.searchOverride = null
         PlaceApi.mapPinsOverride = null
         PlaceApi.mapPinsWithFiltersOverride = null

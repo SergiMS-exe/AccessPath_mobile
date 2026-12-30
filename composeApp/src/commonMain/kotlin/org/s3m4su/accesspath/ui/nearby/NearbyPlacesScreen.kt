@@ -1,18 +1,17 @@
 package org.s3m4su.accesspath.ui.nearby
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,10 +21,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import org.s3m4su.accesspath.data.Place
@@ -33,6 +30,7 @@ import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.ui.components.AppDrawer
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.components.PlaceList
+import org.s3m4su.accesspath.ui.components.ScreenHeader
 import org.s3m4su.accesspath.ui.components.SearchBar
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.landing.applyFilter
@@ -40,13 +38,9 @@ import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 import kotlin.math.roundToInt
 
 /**
- * Pantalla con los sitios cercanos YA VALORADOS alrededor de [center].
- *
- * Se llega desde el FAB del mapa como una vista mas del stack de navegacion
- * (no como hoja modal). Mantiene el mismo formato que el mapa: barra de
- * busqueda con filtros y menu lateral, pero con fondo de listado y sin los
- * botones de accion del mapa (ubicacion y zoom). El FAB inferior con icono de
- * mapa vuelve al mapa.
+ * "Lugares": sitios YA VALORADOS alrededor de [center], agrupados por si
+ * encajan con la persona cuando hay perfil. Comparte buscador y filtros con
+ * el mapa; el icono de la cabecera ([onBack]) vuelve a el.
  */
 @Composable
 fun NearbyPlacesScreen(
@@ -82,119 +76,112 @@ fun NearbyPlacesScreen(
         loaded + addedPlaces.filterNot { it.id in loadedIds }
     }
 
-    val visiblePlaces = remember(allPlaces, filter) {
-        allPlaces.applyFilter(filter)
+    // Se espera al primer resultado de "Apto para mi" para no pintar una lista
+    // suelta y reordenarla en grupos un instante despues.
+    val waitingForFit = state.fitLoading && state.fitByPlaceId.isEmpty()
+    val loading = state.loading || waitingForFit
+
+    val visiblePlaces = remember(allPlaces, filter, state.fitByPlaceId, waitingForFit) {
+        if (waitingForFit) emptyList() else allPlaces.applyFilter(filter, state.fitByPlaceId)
     }
 
     AppDrawer(
-        selectedItem = DrawerMenuItem.HOME,
+        selectedItem = DrawerMenuItem.PLACES,
         onItemSelected = onDrawerItemSelected,
         modifier = modifier
     ) { openDrawer ->
-        Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
-            Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
-                SearchBar(
-                    query = filter.query,
-                    onQueryChange = { filter = filter.copy(query = it) },
-                    onMenuClick = {
-                        focusManager.clearFocus()
-                        openDrawer()
-                    },
-                    filter = filter,
-                    onCategoriesChange = { filter = filter.copy(categories = it) },
-                    onStatesChange = { filter = filter.copy(states = it) },
-                    onCriterionToggle = { token ->
-                        val next = filter.criteria.toMutableSet().apply {
-                            if (token in this) remove(token) else add(token)
-                        }
-                        filter = filter.copy(criteria = next)
-                    },
-                    onIncludePartialChange = { filter = filter.copy(includePartial = it) },
-                    onConfirmedOnlyChange = { filter = filter.copy(confirmedOnly = it) },
-                    onClearFilters = {
-                        filter = filter.copy(
-                            query = "",
-                            categories = emptySet(),
-                            states = emptySet(),
-                            criteria = emptySet(),
-                            includePartial = false,
-                            confirmedOnly = false
-                        )
-                    },
-                    places = allPlaces,
-                    onPlaceSelected = onPlaceSelected,
-                    onPlaceAdded = { place ->
-                        addedPlaces = addedPlaces.filterNot { it.id == place.id } + place
-                        filter = filter.copy(query = "")
-                    }
-                )
-
-                Text(
-                    text = "Sitios ya valorados en un radio de ${formatDistanceKm(radiusKm)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textSecondary,
-                    modifier = Modifier.padding(horizontal = 20.dp)
-                )
-
-                PlaceList(
-                    places = visiblePlaces,
-                    onPlaceClick = onPlaceSelected,
-                    modifier = Modifier.weight(1f),
-                    loading = state.loading,
-                    error = state.error,
-                    onRetry = { viewModel.retry() },
-                    listState = listState,
-                    onLoadMore = { viewModel.loadMore() },
-                    loadingMore = state.loadingMore,
-                    endReached = state.endReached,
-                    emptyIcon = Icons.Filled.NearMe,
-                    emptyTitle = if (allPlaces.isNotEmpty()) {
-                        "No hay sitios que coincidan con los filtros"
-                    } else {
-                        "No hay sitios valorados cerca de aqui"
-                    },
-                    emptyMessage = if (allPlaces.isNotEmpty()) {
-                        "Prueba a cambiar la busqueda o los filtros."
-                    } else {
-                        "En cuanto alguien valore un sitio de esta zona aparecera aqui. " +
-                            "Tambien puedes anadir tu propia valoracion desde la ficha del sitio."
-                    },
-                    fitForPlace = { place -> state.fitByPlaceId[place.id.toLongOrNull()] },
-                    trailing = { place ->
-                        distances[place.id]?.let { distanceKm ->
-                            Text(
-                                text = formatDistanceKm(distanceKm),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = colors.primary,
-                                modifier = Modifier.padding(horizontal = 8.dp)
-                            )
-                        }
-                    }
-                )
-            }
-
-            // FAB con icono de mapa para volver al mapa.
-            FloatingActionButton(
-                onClick = {
+        Column(modifier = Modifier.fillMaxSize().background(colors.background)) {
+            ScreenHeader(
+                title = "Lugares",
+                onMenu = {
                     focusManager.clearFocus()
-                    onBack()
+                    openDrawer()
                 },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 24.dp),
-                containerColor = colors.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(
-                    defaultElevation = 4.dp,
-                    pressedElevation = 8.dp
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Map,
-                    contentDescription = "Volver al mapa"
-                )
-            }
+                actions = {
+                    IconButton(
+                        onClick = {
+                            focusManager.clearFocus()
+                            onBack()
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Map,
+                            contentDescription = "Ver en el mapa",
+                            tint = colors.iconTint
+                        )
+                    }
+                }
+            )
+
+            SearchBar(
+                query = filter.query,
+                onQueryChange = { filter = filter.copy(query = it) },
+                onMenuClick = {},
+                showMenu = false,
+                showStates = false,
+                outerPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp),
+                filter = filter,
+                onCategoriesChange = { filter = filter.copy(categories = it) },
+                onStatesChange = { filter = filter.copy(states = it) },
+                onCriterionToggle = { token ->
+                    val next = if (token in filter.criteria) {
+                        filter.criteria - token
+                    } else {
+                        filter.criteria + token
+                    }
+                    filter = filter.copy(criteria = next)
+                },
+                onIncludePartialChange = { filter = filter.copy(includePartial = it) },
+                onConfirmedOnlyChange = { filter = filter.copy(confirmedOnly = it) },
+                onOnlyFitChange = { filter = filter.copy(onlyFit = it) },
+                onClearFilters = { filter = filter.cleared() },
+                places = allPlaces,
+                fitByPlaceId = state.fitByPlaceId,
+                placesLoading = loading,
+                morePlaces = !state.endReached,
+                onPlaceSelected = onPlaceSelected,
+                onPlaceAdded = { place ->
+                    addedPlaces = addedPlaces.filterNot { it.id == place.id } + place
+                    filter = filter.copy(query = "")
+                }
+            )
+
+            PlaceList(
+                places = visiblePlaces,
+                onPlaceClick = onPlaceSelected,
+                modifier = Modifier.weight(1f),
+                loading = loading,
+                error = state.error,
+                onRetry = { viewModel.retry() },
+                listState = listState,
+                onLoadMore = { viewModel.loadMore() },
+                loadingMore = state.loadingMore,
+                endReached = state.endReached,
+                groupByFit = true,
+                emptyIcon = Icons.Filled.Place,
+                emptyTitle = if (allPlaces.isNotEmpty() || filter.activeCount > 0) {
+                    "Ningún sitio cumple todo"
+                } else {
+                    "Aún no hay sitios valorados cerca de aquí"
+                },
+                emptyMessage = if (allPlaces.isNotEmpty() || filter.activeCount > 0) {
+                    "Prueba a quitar algún filtro o a buscar otra cosa."
+                } else {
+                    "Busca un sitio que conozcas y cuenta cómo es."
+                },
+                fitForPlace = { place -> state.fitByPlaceId[place.id.toLongOrNull()] },
+                trailing = { place ->
+                    distances[place.id]?.let { distanceKm ->
+                        Text(
+                            text = formatDistanceKm(distanceKm),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(end = 12.dp)
+                        )
+                    }
+                }
+            )
         }
     }
 }

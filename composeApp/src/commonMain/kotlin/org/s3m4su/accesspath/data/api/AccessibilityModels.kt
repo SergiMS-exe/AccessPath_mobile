@@ -316,7 +316,7 @@ fun MySubmissionDto.toDomain() = org.s3m4su.accesspath.data.accessibility.MySubm
 
 fun SubmissionDto.toDomain() = PlaceSubmission(
     id = id,
-    authorName = username ?: "Anonimo",
+    authorName = username ?: "Anónimo",
     comment = comment,
     createdAt = createdAt,
     photos = photos.map { it.toDomain() }

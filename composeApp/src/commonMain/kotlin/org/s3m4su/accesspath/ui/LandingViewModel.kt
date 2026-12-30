@@ -21,7 +21,6 @@ import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.location.Location
 import org.s3m4su.accesspath.location.LocationService
 import org.s3m4su.accesspath.map.MapBounds
-import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
 
 /**
@@ -41,9 +40,8 @@ data class LandingUiState(
     val error: String? = null,
     val filter: PlaceFilter = PlaceFilter(),
     val searchActive: Boolean = false,
-    val selectedMenuItem: DrawerMenuItem = DrawerMenuItem.HOME,
     val username: String = "",
-    // Ids de los sitios guardados por el usuario (para pintar el corazon).
+    // Ids de los sitios guardados por el usuario (para pintar el marcador).
     val savedPlaceIds: Set<String> = emptySet(),
     /** Resultado de "Apto para mi" por id de lugar (solo con perfil vigente). */
     val fitByPlaceId: Map<Long, FitDto> = emptyMap()
@@ -99,7 +97,9 @@ class LandingViewModel : ViewModel() {
         fetchGeneration++
         val gen = fetchGeneration
         val serverFilters = _state.value.filter.toServerFilters()
-        _state.update { it.copy(loading = true, error = null, fitByPlaceId = emptyMap()) }
+        // El fit anterior se conserva mientras carga para que "Solo los que
+        // encajan conmigo" no vacie el mapa; loadFit lo sustituye al terminar.
+        _state.update { it.copy(loading = true, error = null) }
         fetchJob = viewModelScope.launch {
             PlaceApi.mapPins(
                 minLat = bounds.minLat,
@@ -135,15 +135,16 @@ class LandingViewModel : ViewModel() {
 
     /** Calcula "Apto para mi" en lote para los pines visibles; si falla, se ignora. */
     private suspend fun loadFit(gen: Int, places: List<Place>) {
-        if (AuthRepository.state.value !is AuthState.Authenticated) return
+        if (AuthRepository.state.value !is AuthState.Authenticated) {
+            _state.update { it.copy(fitByPlaceId = emptyMap()) }
+            return
+        }
         val ids = places.mapNotNull { it.id.toLongOrNull() }
         if (ids.isEmpty()) return
         FitApi.forPlaces(ids).onSuccess { fits ->
             if (gen != fetchGeneration) return@onSuccess
             val byId = fits.mapNotNull { fit -> fit.placeId?.let { it to fit } }.toMap()
-            if (byId.isNotEmpty()) {
-                _state.update { it.copy(fitByPlaceId = it.fitByPlaceId + byId) }
-            }
+            _state.update { it.copy(fitByPlaceId = byId) }
         }
     }
 
@@ -276,19 +277,13 @@ class LandingViewModel : ViewModel() {
         reloadWithServerFilters()
     }
 
+    /** Se aplica en cliente: el resultado de "Apto para mi" ya esta cargado. */
+    fun onOnlyFitChange(value: Boolean) =
+        _state.update { it.copy(filter = it.filter.copy(onlyFit = value)) }
+
+    /** Quita los filtros sin borrar el texto buscado. */
     fun onClearFilters() {
-        _state.update {
-            it.copy(
-                filter = it.filter.copy(
-                    query = "",
-                    categories = emptySet(),
-                    states = emptySet(),
-                    criteria = emptySet(),
-                    includePartial = false,
-                    confirmedOnly = false
-                )
-            )
-        }
+        _state.update { it.copy(filter = it.filter.cleared()) }
         reloadWithServerFilters()
     }
 
@@ -305,7 +300,7 @@ class LandingViewModel : ViewModel() {
 
     /**
      * Carga que sitios tiene guardados el usuario. Solo se usan los ids para
-     * pintar el corazon de la ficha; el listado completo vive en su pantalla.
+     * pintar el marcador de la ficha; el listado completo vive en su pantalla.
      */
     fun loadSavedPlaces() {
         viewModelScope.launch {
@@ -314,12 +309,12 @@ class LandingViewModel : ViewModel() {
                     _state.update { it.copy(savedPlaceIds = places.map { p -> p.id }.toSet()) }
                 }
                 // Si falla (sin sesion, red...), no tocamos el estado: la app
-                // sigue funcionando, solo no muestra el corazon.
+                // sigue funcionando, solo no muestra el marcador.
         }
     }
 
     /**
-     * Guarda o quita un sitio de los favoritos. Es optimista: el corazon
+     * Guarda o quita un sitio de los favoritos. Es optimista: el marcador
      * cambia al instante y, si la API falla, se revierte solo si esta sigue
      * siendo la ultima accion del usuario sobre ese sitio.
      */
@@ -353,9 +348,6 @@ class LandingViewModel : ViewModel() {
     }
 
     // ---------- Drawer ----------
-
-    fun onMenuItemSelected(item: DrawerMenuItem) =
-        _state.update { it.copy(selectedMenuItem = item) }
 
     fun onAuthStateChanged(authState: AuthState) {
         val username = (authState as? AuthState.Authenticated)?.user?.username ?: ""

@@ -2,6 +2,8 @@ package org.s3m4su.accesspath.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -11,10 +13,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -38,17 +43,30 @@ import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.data.legal.DATA_ATTRIBUTIONS
 import org.s3m4su.accesspath.data.legal.LegalLinks
 import org.s3m4su.accesspath.map.shareText
+import org.s3m4su.accesspath.ui.components.GroupCard
 import org.s3m4su.accesspath.ui.components.LegalLink
+import org.s3m4su.accesspath.ui.components.LinkText
+import org.s3m4su.accesspath.ui.components.SectionTitle
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 private enum class AccountDialog { NONE, PASSWORD, DELETE, LOGOUT_ALL, BLOCKED }
 
-/** Seguridad y privacidad de la cuenta: contrasena, sesiones, exportacion y borrado. */
+/**
+ * Secciones "Cuenta" y "Tus datos": contrasena, sesiones, bloqueos, exportacion
+ * y borrado. [between] se pinta entre las dos (y es lo unico sin sesion).
+ */
 @Composable
-fun AccountSettingsSection(modifier: Modifier = Modifier) {
+fun AccountSettingsSection(
+    modifier: Modifier = Modifier,
+    between: @Composable () -> Unit = {}
+) {
     val colors = AccessPathTheme.colors
     val auth by AuthRepository.state.collectAsState()
-    if (auth !is AuthState.Authenticated) return
+    val user = (auth as? AuthState.Authenticated)?.user
+    if (user == null) {
+        between()
+        return
+    }
 
     val viewModel: AccountViewModel = viewModel(key = "account") { AccountViewModel() }
     val state by viewModel.state.collectAsState()
@@ -61,31 +79,110 @@ fun AccountSettingsSection(modifier: Modifier = Modifier) {
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Cuenta y datos",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-            color = colors.textPrimary
+    Column(modifier = modifier.fillMaxWidth()) {
+        SectionTitle(text = "Cuenta")
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (user.username.isNotBlank()) {
+                        Text(
+                            text = user.username,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = colors.textPrimary
+                        )
+                    }
+                    Text(
+                        text = user.email,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                }
+                LinkText(text = "Cerrar sesión", onClick = { AuthRepository.logout() })
+            }
+            HorizontalDivider(color = colors.line)
+            SettingsRow(
+                title = "Cambiar contraseña",
+                enabled = !state.busy,
+                onClick = { viewModel.clearMessages(); dialog = AccountDialog.PASSWORD }
+            )
+            HorizontalDivider(color = colors.line)
+            SettingsRow(
+                title = "Cerrar sesión en todos los dispositivos",
+                enabled = !state.busy,
+                onClick = { dialog = AccountDialog.LOGOUT_ALL }
+            )
+            HorizontalDivider(color = colors.line)
+            SettingsRow(
+                title = "Usuarios bloqueados",
+                enabled = !state.busy,
+                onClick = {
+                    viewModel.clearMessages()
+                    viewModel.loadBlocked()
+                    dialog = AccountDialog.BLOCKED
+                }
+            )
+        }
+
+        Spacer(Modifier.height(28.dp))
+        between()
+        Spacer(Modifier.height(28.dp))
+
+        SectionTitle(text = "Tus datos")
+        Spacer(Modifier.height(12.dp))
+        GroupCard {
+            SettingsRow(
+                title = "Descargar mis datos",
+                description = "Un archivo JSON con todo lo que guardamos",
+                enabled = !state.busy,
+                icon = Icons.Filled.Download,
+                onClick = { viewModel.clearMessages(); viewModel.requestExport() }
+            )
+            HorizontalDivider(color = colors.line)
+            SettingsRow(
+                title = "Eliminar mi cuenta",
+                description = "Borra la cuenta, los comentarios y las fotos",
+                enabled = !state.busy,
+                titleColor = colors.error,
+                onClick = { viewModel.clearMessages(); dialog = AccountDialog.DELETE }
+            )
+        }
+        LegalLink(
+            text = "Cómo pedir el borrado desde la web",
+            path = LegalLinks.DELETE_ACCOUNT,
+            color = colors.textSecondary
         )
-        state.message?.let {
-            Text(it, color = colors.textPrimary, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        state.error?.let {
-            Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
-        }
-        ActionButton("Cambiar contraseña", enabled = !state.busy) { viewModel.clearMessages(); dialog = AccountDialog.PASSWORD }
-        ActionButton("Cerrar sesión en todos los dispositivos", enabled = !state.busy) { dialog = AccountDialog.LOGOUT_ALL }
-        ActionButton("Descargar mis datos (JSON)", enabled = !state.busy) { viewModel.clearMessages(); viewModel.requestExport() }
-        ActionButton("Usuarios bloqueados", enabled = !state.busy) {
-            viewModel.clearMessages()
-            viewModel.loadBlocked()
-            dialog = AccountDialog.BLOCKED
-        }
-        ActionButton("Eliminar mi cuenta", enabled = !state.busy, destructive = true) { viewModel.clearMessages(); dialog = AccountDialog.DELETE }
-        LegalLink("Cómo pedir el borrado desde la web", LegalLinks.DELETE_ACCOUNT)
+    }
+
+    // El resultado se avisa en un dialogo: las dos tarjetas quedan lejos una de
+    // otra y un texto suelto podria aparecer fuera de la vista.
+    val notice = state.error ?: state.message
+    if (notice != null && dialog == AccountDialog.NONE) {
+        AlertDialog(
+            onDismissRequest = { viewModel.clearMessages() },
+            text = {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (state.error != null) colors.error else colors.textPrimary,
+                    modifier = Modifier.semantics {
+                        liveRegion = if (state.error != null) LiveRegionMode.Assertive
+                        else LiveRegionMode.Polite
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { viewModel.clearMessages() },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) { Text("Entendido") }
+            }
+        )
     }
 
     when (dialog) {
@@ -119,17 +216,6 @@ fun AccountSettingsSection(modifier: Modifier = Modifier) {
             }
         )
         AccountDialog.NONE -> Unit
-    }
-}
-
-@Composable
-private fun ActionButton(text: String, enabled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
-    ) {
-        Text(text, color = if (destructive) AccessPathTheme.colors.error else AccessPathTheme.colors.primary)
     }
 }
 
@@ -237,7 +323,7 @@ private fun BlockedUsersDialog(
                     loading -> {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             CircularProgressIndicator(modifier = Modifier.defaultMinSize(minWidth = 20.dp, minHeight = 20.dp), strokeWidth = 2.dp)
                             Text("Cargando…", style = MaterialTheme.typography.bodySmall)
@@ -250,7 +336,7 @@ private fun BlockedUsersDialog(
                     else -> users.forEach { user ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -295,36 +381,34 @@ private fun BlockedUsersDialog(
 }
 
 /** Enlaces legales (borrador pendiente de revision) y atribuciones de datos. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LegalSettingsSection(modifier: Modifier = Modifier) {
     val colors = AccessPathTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Información legal",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Medium,
-            color = colors.textPrimary
-        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            LegalLink("Privacidad", LegalLinks.PRIVACY, color = colors.textSecondary)
+            LegalLink("Términos de uso", LegalLinks.TERMS, color = colors.textSecondary)
+            LegalLink("Aviso legal", LegalLinks.LEGAL_NOTICE, color = colors.textSecondary)
+            LegalLink("Almacenamiento local", LegalLinks.LOCAL_STORAGE, color = colors.textSecondary)
+            LegalLink("Normas de contenido", LegalLinks.CONTENT_RULES, color = colors.textSecondary)
+            LegalLink("Declaración de accesibilidad", LegalLinks.ACCESSIBILITY, color = colors.textSecondary)
+        }
         Text(
             text = "Textos en borrador, pendientes de revisión legal.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.textSecondary
         )
-        LegalLink("Política de privacidad", LegalLinks.PRIVACY)
-        LegalLink("Términos de uso", LegalLinks.TERMS)
-        LegalLink("Aviso legal", LegalLinks.LEGAL_NOTICE)
-        LegalLink("Almacenamiento local", LegalLinks.LOCAL_STORAGE)
-        LegalLink("Normas de contenido", LegalLinks.CONTENT_RULES)
-        LegalLink("Declaración de accesibilidad", LegalLinks.ACCESSIBILITY)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Datos y mapas",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Medium,
-            color = colors.textPrimary
-        )
         DATA_ATTRIBUTIONS.forEach {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary,
+                modifier = Modifier.padding(top = 4.dp)
+            )
         }
     }
 }

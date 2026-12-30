@@ -130,9 +130,64 @@ class PlaceDetailViewModelTest {
         FitApi.forPlaceOverride = { id ->
             Result.success(FitDto(placeId = id, available = true, result = "faltan_datos", label = "Faltan datos"))
         }
+        PlaceApi.savedPlacesOverride = { Result.success(emptyList()) }
         val vm = PlaceDetailViewModel()
         vm.load(1L)
         assertEquals("faltan_datos", vm.state.value.fit?.result)
+    }
+
+    private suspend fun loginAndStubLoad() {
+        AuthRepository.loginOverride = { _, _ ->
+            Result.success(org.s3m4su.accesspath.data.auth.LoginResponse("t", "r", Fixtures.testUser))
+        }
+        AuthRepository.login("a@b.com", "x")
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail()) }
+        ProfileApi.getOverride = { Result.success(UserProfile()) }
+        FitApi.forPlaceOverride = { id -> Result.success(FitDto(placeId = id)) }
+        PlaceApi.savedPlacesOverride = { Result.success(listOf(Fixtures.place(id = "1"))) }
+    }
+
+    @Test
+    fun `con sesion se sabe si el sitio esta guardado y se puede quitar`() = runTest {
+        loginAndStubLoad()
+        var removed: Long? = null
+        val vm = PlaceDetailViewModel(
+            unsavePlaceCall = { id ->
+                removed = id
+                Result.success(Unit)
+            }
+        )
+        vm.load(1L)
+        assertEquals(true, vm.state.value.isSaved)
+
+        vm.toggleSaved()
+
+        assertEquals(1L, removed)
+        assertEquals(false, vm.state.value.isSaved)
+        assertNull(vm.state.value.savedError)
+    }
+
+    @Test
+    fun `si falla quitar de guardados se vuelve atras y se avisa`() = runTest {
+        loginAndStubLoad()
+        val vm = PlaceDetailViewModel(
+            unsavePlaceCall = { Result.failure(RuntimeException("sin red")) }
+        )
+        vm.load(1L)
+        vm.toggleSaved()
+
+        assertEquals(true, vm.state.value.isSaved)
+        assertNotNull(vm.state.value.savedError)
+    }
+
+    @Test
+    fun `sin sesion no se ofrece guardar`() = runTest {
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail()) }
+        ProfileApi.getOverride = { Result.success(UserProfile()) }
+        PlaceApi.savedPlacesOverride = { error("no deberia llamarse sin sesion") }
+        val vm = PlaceDetailViewModel()
+        vm.load(1L)
+        assertNull(vm.state.value.isSaved)
     }
 
     @Test

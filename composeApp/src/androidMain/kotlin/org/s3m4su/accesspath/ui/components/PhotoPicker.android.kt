@@ -81,7 +81,7 @@ private fun readAllBytesLimited(context: Context, uri: Uri): ByteArray {
 
 private fun readPickedPhoto(context: Context, uri: Uri): PickedPhoto {
     val original = readAllBytesLimited(context, uri)
-    if (original.isEmpty()) error("La imagen esta vacia")
+    if (original.isEmpty()) error("La imagen está vacía")
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(original, 0, original.size, bounds)

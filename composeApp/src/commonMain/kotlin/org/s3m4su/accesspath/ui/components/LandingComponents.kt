@@ -2,14 +2,12 @@ package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -18,21 +16,20 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Accessible
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,17 +38,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -61,15 +58,24 @@ import kotlinx.coroutines.launch
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
+import org.s3m4su.accesspath.data.accessibility.DimensionScore
+import org.s3m4su.accesspath.data.accessibility.fitDisplayLabel
+import org.s3m4su.accesspath.data.accessibility.fitResultState
+import org.s3m4su.accesspath.data.accessibility.visibleCriteria
 import org.s3m4su.accesspath.data.api.AutocompleteItemDto
 import org.s3m4su.accesspath.data.api.FitDto
 import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
+import org.s3m4su.accesspath.ui.landing.applyFilter
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 import kotlin.math.roundToInt
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
+/**
+ * Buscador: menu o lupa, campo, limpiar y "Filtros". Debajo se despliegan las
+ * sugerencias (sitios cargados y catalogo externo).
+ */
 @OptIn(ExperimentalUuidApi::class)
 @Composable
 fun SearchBar(
@@ -82,12 +88,23 @@ fun SearchBar(
     onCriterionToggle: (String) -> Unit = {},
     onIncludePartialChange: (Boolean) -> Unit = {},
     onConfirmedOnlyChange: (Boolean) -> Unit = {},
+    onOnlyFitChange: (Boolean) -> Unit = {},
     onClearFilters: () -> Unit,
     places: List<Place>,
     onPlaceSelected: (Place) -> Unit,
     onPlaceAdded: (Place) -> Unit,
     onActiveChange: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** false cuando la pantalla ya tiene el menu en su cabecera: sale la lupa. */
+    showMenu: Boolean = true,
+    /** Ofrece "Estado general del sitio" en los filtros (solo en el mapa). */
+    showStates: Boolean = true,
+    fitByPlaceId: Map<Long, FitDto> = emptyMap(),
+    /** Los sitios se estan cargando: el recuento aun no vale. */
+    placesLoading: Boolean = false,
+    /** Quedan paginas por pedir: el recuento es un minimo. */
+    morePlaces: Boolean = false,
+    outerPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
 ) {
     val colors = AccessPathTheme.colors
     val focusManager = LocalFocusManager.current
@@ -134,59 +151,71 @@ fun SearchBar(
         catalogError = null
     }
 
-    val shape = if (showDropdown) RoundedCornerShape(16.dp) else RoundedCornerShape(28.dp)
+    val fitAvailable = remember(fitByPlaceId) {
+        fitByPlaceId.values.any { it.available && it.result != null }
+    }
+    val resultCount = remember(places, filter, fitByPlaceId) {
+        places.applyFilter(filter, fitByPlaceId).size
+    }
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp)
-            .shadow(8.dp, shape),
-        shape = shape,
+            .padding(outerPadding),
+        shape = RoundedCornerShape(10.dp),
         color = colors.surface,
-        tonalElevation = 2.dp
+        border = BorderStroke(1.dp, colors.lineStrong)
     ) {
         Column {
-            // --- Fila de búsqueda ---
+            // --- Fila de busqueda ---
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                    .heightIn(min = 52.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (catalogMode) {
-                    IconButton(onClick = {
-                        catalogMode = false
-                        catalogSuggestions = emptyList()
-                        catalogError = null
-                    }) {
+                    IconButton(
+                        onClick = {
+                            catalogMode = false
+                            catalogSuggestions = emptyList()
+                            catalogError = null
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Volver",
                             tint = colors.iconTint
                         )
                     }
-                } else {
-                    // Menu hamburguesa a la izquierda de la barra de busqueda.
-                    IconButton(onClick = onMenuClick) {
+                } else if (showMenu) {
+                    IconButton(onClick = onMenuClick, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.Default.Menu,
-                            contentDescription = "Abrir menu",
-                            modifier = Modifier.size(24.dp),
+                            contentDescription = "Abrir menú",
                             tint = colors.iconTint
+                        )
+                    }
+                } else {
+                    Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = colors.textSecondary
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                OutlinedTextField(
+                BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
                     singleLine = true,
-                    label = { Text("Buscar lugares accesibles") },
-                    textStyle = MaterialTheme.typography.titleMedium.copy(color = colors.textPrimary),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.textPrimary),
+                    cursorBrush = SolidColor(colors.primary),
                     modifier = Modifier
                         .weight(1f)
+                        .semantics { contentDescription = "Buscar un sitio" }
                         .onFocusChanged { state ->
                             if (state.isFocused) {
                                 isActive = true
@@ -201,51 +230,59 @@ fun SearchBar(
                                 }
                             }
                         },
-                    shape = RoundedCornerShape(24.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent,
-                        cursorColor = colors.primary,
-                        focusedLabelColor = colors.primary,
-                        unfocusedLabelColor = colors.textTertiary
-                    )
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 50.dp)
+                                .padding(start = 4.dp, end = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (query.isEmpty()) {
+                                Text(
+                                    text = "Buscar un sitio",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = colors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clearAndSetSemantics {}
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
                 )
 
                 if (query.isNotEmpty()) {
-                    IconButton(onClick = {
-                        onQueryChange("")
-                        dismiss()
-                    }) {
-                        Icon(Icons.Default.Close, contentDescription = "Limpiar", tint = colors.iconTint)
+                    IconButton(
+                        onClick = {
+                            onQueryChange("")
+                            dismiss()
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Borrar la búsqueda",
+                            tint = colors.iconTint
+                        )
                     }
                 }
 
                 if (!catalogMode) {
-                    IconButton(
+                    FiltersButton(
+                        activeCount = filter.activeCount,
+                        // Mientras se escribe, el hueco es para el texto.
+                        compact = isActive && query.isNotEmpty(),
                         onClick = {
                             focusManager.clearFocus()
                             isActive = false
                             onActiveChange(false)
                             catalogMode = false
                             catalogSuggestions = emptyList()
-                            showFilters = !showFilters
-                        },
-                        modifier = Modifier.semantics {
-                            stateDescription = if (filter.activeCount > 0) {
-                                "${filter.activeCount} filtros activos"
-                            } else {
-                                "Sin filtros activos"
-                            }
+                            showFilters = true
                         }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.FilterAlt,
-                            contentDescription = "Filtros",
-                            tint = if (showFilters || filter.activeCount > 0) colors.primary else colors.iconTint
-                        )
-                    }
+                    )
                 }
             }
 
@@ -256,7 +293,7 @@ fun SearchBar(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = colors.divider)
+                    HorizontalDivider(color = colors.line)
 
                     if (catalogMode) {
                         when {
@@ -331,7 +368,7 @@ fun SearchBar(
                                         )
                                         HorizontalDivider(
                                             modifier = Modifier.padding(horizontal = 20.dp),
-                                            color = colors.divider
+                                            color = colors.line
                                         )
                                     }
                                 }
@@ -356,7 +393,7 @@ fun SearchBar(
                                     }
                                     HorizontalDivider(
                                         modifier = Modifier.padding(horizontal = 20.dp),
-                                        color = colors.divider
+                                        color = colors.line
                                     )
                                 }
                             }
@@ -381,7 +418,7 @@ fun SearchBar(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Buscar \"$query\" en el catalogo",
+                                text = "Buscar \"$query\" en el catálogo",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = colors.primary,
@@ -398,12 +435,16 @@ fun SearchBar(
                 }
             }
 
-            // --- Hoja de filtros (criterio, categoria y semaforo) ---
+            // --- Hoja de filtros ---
             PlaceFilterSheet(
                 visible = showFilters,
                 filter = filter,
-                resultCount = filteredPlacesForCount(places, filter),
+                resultCount = if (placesLoading) null else resultCount,
+                moreResults = morePlaces,
+                fitAvailable = fitAvailable,
+                showStates = showStates,
                 onDismiss = { showFilters = false },
+                onOnlyFitChange = onOnlyFitChange,
                 onCriterionToggle = onCriterionToggle,
                 onIncludePartialChange = onIncludePartialChange,
                 onConfirmedOnlyChange = onConfirmedOnlyChange,
@@ -415,6 +456,59 @@ fun SearchBar(
     }
 }
 
+/** Boton "Filtros" del buscador, con cuantos hay puestos. */
+@Composable
+private fun FiltersButton(
+    activeCount: Int,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    val colors = AccessPathTheme.colors
+    val description = when (activeCount) {
+        0 -> "Filtros"
+        1 -> "Filtros, 1 puesto"
+        else -> "Filtros, $activeCount puestos"
+    }
+    val label = when {
+        compact && activeCount > 0 -> "$activeCount"
+        compact -> null
+        activeCount > 0 -> "Filtros · $activeCount"
+        else -> "Filtros"
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 50.dp)
+            .widthIn(min = 48.dp)
+            .padding(horizontal = 12.dp)
+            .semantics { contentDescription = description },
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Default.FilterList,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+                maxLines = 1,
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+        }
+    }
+}
+
+/**
+ * Ficha breve del sitio elegido en el mapa: nombre, veredicto, estado por
+ * dimension y las dos acciones. Se cierra tambien arrastrando hacia abajo.
+ */
 @Composable
 fun PlaceBottomSheet(
     place: Place,
@@ -429,281 +523,240 @@ fun PlaceBottomSheet(
     val colors = AccessPathTheme.colors
     val offsetY = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
 
     val dismissThreshold = 180f
     val dismissOffset = 800f
 
+    val fitLabel = fitDisplayLabel(fit)
+    val fitState = fit?.takeIf { it.available }?.let { fitResultState(it.result) }
+    val dimensionLines = remember(place.dimensions) { summaryDimensions(place.dimensions) }
+
     Surface(
         modifier = modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .offset { IntOffset(0, offsetY.value.roundToInt()) }
-                .draggable(
-                    orientation = Orientation.Vertical,
-                    state = rememberDraggableState { delta ->
-                        scope.launch {
-                            if (offsetY.value + delta >= 0f) {
-                                offsetY.snapTo(offsetY.value + delta)
-                            }
-                        }
-                    },
-                    onDragStopped = {
-                        scope.launch {
-                            if (offsetY.value > dismissThreshold) {
-                                offsetY.animateTo(
-                                    targetValue = dismissOffset,
-                                    animationSpec = tween(250)
-                                )
-                                onDismiss()
-                            } else {
-                                offsetY.animateTo(
-                                    targetValue = 0f,
-                                    animationSpec = tween(250)
-                                )
-                            }
+            .fillMaxWidth()
+            .offset { IntOffset(0, offsetY.value.roundToInt()) }
+            .draggable(
+                orientation = Orientation.Vertical,
+                state = rememberDraggableState { delta ->
+                    scope.launch {
+                        if (offsetY.value + delta >= 0f) {
+                            offsetY.snapTo(offsetY.value + delta)
                         }
                     }
-                ),
-            shape = RoundedCornerShape(24.dp),
-            color = colors.surface,
-            tonalElevation = 4.dp,
-            shadowElevation = 12.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(40.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(colors.textTertiary.copy(alpha = 0.55f))
-                            .align(Alignment.Center)
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Cerrar ficha",
-                            tint = colors.textSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.Top
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(colors.primary.copy(alpha = 0.10f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = place.category.getIcon(),
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = place.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(modifier = Modifier.height(5.dp))
-                        CategoryChip(category = place.category.getDisplayName())
-                    }
-
-                    // Guardar en favoritos. Solo si el sitio viene del
-                    // catalogo importado (id numerico) tiene sentido.
-                    if (onToggleSaved != null && place.id.toLongOrNull() != null) {
-                        IconButton(
-                            onClick = onToggleSaved,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isSaved) {
-                                    Icons.Filled.Favorite
-                                } else {
-                                    Icons.Outlined.FavoriteBorder
-                                },
-                                contentDescription = if (isSaved) {
-                                    "Quitar de sitios guardados"
-                                } else {
-                                    "Guardar sitio"
-                                },
-                                tint = if (isSaved) colors.primary else colors.textSecondary,
-                                modifier = Modifier.size(24.dp)
+                },
+                onDragStopped = {
+                    scope.launch {
+                        if (offsetY.value > dismissThreshold) {
+                            offsetY.animateTo(
+                                targetValue = dismissOffset,
+                                animationSpec = tween(250)
+                            )
+                            onDismiss()
+                        } else {
+                            offsetY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(250)
                             )
                         }
                     }
                 }
-
-                if (place.address.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = colors.textTertiary,
-                            modifier = Modifier.size(18.dp)
-                        )
+            )
+            .semantics { paneTitle = place.name },
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+        color = colors.surface,
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                // Solo desplaza si no cabe: si cabe, el gesto es el de cerrar.
+                .verticalScroll(
+                    state = scrollState,
+                    enabled = scrollState.maxValue in 1 until Int.MAX_VALUE
+                )
+                .navigationBarsPadding()
+                .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 8.dp, end = 8.dp)
+                ) {
+                    Text(
+                        text = place.name,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    val subtitle = placeSubtitle(place)
+                    if (subtitle.isNotEmpty()) {
                         Text(
-                            text = place.address,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = colors.textSecondary,
+                            modifier = Modifier.padding(top = 4.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Estado global del semaforo (sin nota media ni estrellas: la
-                // accesibilidad nunca se colapsa a un numero).
-                AccessibilityStateChip(state = place.overallState)
-                FitBadge(fit = fit, modifier = Modifier.padding(top = 8.dp))
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDetailsClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = colors.primary
-                        )
-                    ) {
-                        Text(
-                            text = "Detalles",
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                // Solo se puede guardar un sitio importado (id numerico).
+                if (onToggleSaved != null && place.id.toLongOrNull() != null) {
+                    IconButton(onClick = onToggleSaved, modifier = Modifier.size(48.dp)) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = if (isSaved) {
+                                Icons.Filled.Bookmark
+                            } else {
+                                Icons.Outlined.BookmarkBorder
+                            },
+                            contentDescription = if (isSaved) {
+                                "Quitar de sitios guardados"
+                            } else {
+                                "Guardar sitio"
+                            },
+                            tint = if (isSaved) colors.primary else colors.iconTint
                         )
                     }
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = "Cerrar ficha",
+                        tint = colors.iconTint
+                    )
+                }
+            }
 
-                    Button(
-                        onClick = onNavigateClick,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Text(
-                            text = "Ir ahora",
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Default.LocationOn,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PlacePin(state = fitState ?: place.overallState, width = 24.dp)
+                Text(
+                    text = fitLabel ?: place.overallState.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.textPrimary
+                )
+            }
+
+            if (dimensionLines.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    dimensionLines.forEach { (name, state) ->
+                        DimensionLine(name = name, state = state)
                     }
                 }
             }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrimaryButton(
+                    text = "Ver el sitio",
+                    onClick = onDetailsClick,
+                    modifier = Modifier.weight(1f)
+                )
+                SecondaryButton(
+                    text = "Cómo llegar",
+                    onClick = onNavigateClick,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
-}
-
-@Composable
-fun CategoryChip(
-    category: String,
-    modifier: Modifier = Modifier
-) {
-    val colors = AccessPathTheme.colors
-
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(8.dp),
-        color = colors.primary.copy(alpha = 0.12f)
-    ) {
-        Text(
-            text = category,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = colors.primary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
     }
 }
 
+/** "Museo, Calle Santa Ana, 1". El tipo "Otro" no dice nada y se omite. */
+private fun placeSubtitle(place: Place): String = listOfNotNull(
+    place.category.takeIf { it != PlaceCategory.OTHER }?.getDisplayName(),
+    place.address.takeIf { it.isNotBlank() }
+).joinToString(", ")
+
+private const val MAX_DIMENSION_LINES = 4
+
 /**
- * Chip del semaforo de accesibilidad: etiqueta de texto + color por estado
- * (nunca solo color, requisito de accesibilidad). Gris = sin datos, con la
- * misma dignidad visual que el resto de estados.
+ * Dimensiones con datos para la ficha breve, como mucho cuatro. Si hay mas, se
+ * quedan las que tienen pegas; el orden siempre es el del servidor.
  */
-@Composable
-fun AccessibilityStateChip(
-    state: AccessibilityState,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = state.getBgColor()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.Accessible,
-                contentDescription = null,
-                tint = state.getColor(),
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = state.label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = state.getColor()
-            )
+private fun summaryDimensions(
+    dimensions: List<DimensionScore>
+): List<Pair<String, AccessibilityState>> {
+    val withData = dimensions
+        .map { it.name to dimensionState(it) }
+        .filter { it.second != AccessibilityState.NO_DATA }
+    val chosen = withData.indices
+        .sortedBy { index ->
+            when (withData[index].second) {
+                AccessibilityState.RED -> 0
+                AccessibilityState.YELLOW -> 1
+                else -> 2
+            }
         }
+        .take(MAX_DIMENSION_LINES)
+        .sorted()
+    return chosen.map { withData[it] }
+}
+
+/**
+ * Peor criterio con datos. El mapa manda la dimension sin criterios: entonces
+ * vale el estado que calcula el servidor.
+ */
+private fun dimensionState(dimension: DimensionScore): AccessibilityState {
+    val states = visibleCriteria(dimension).map { it.state }
+    return when {
+        AccessibilityState.RED in states -> AccessibilityState.RED
+        AccessibilityState.YELLOW in states -> AccessibilityState.YELLOW
+        AccessibilityState.GREEN in states -> AccessibilityState.GREEN
+        else -> dimension.state
+    }
+}
+
+@Composable
+private fun DimensionLine(name: String, state: AccessibilityState) {
+    val colors = AccessPathTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textPrimary,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        Box(
+            modifier = Modifier
+                .size(12.dp)
+                .clip(CircleShape)
+                .background(state.markerColor())
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = state.label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textPrimary
+        )
     }
 }
 
@@ -745,7 +798,6 @@ fun MapControlButtons(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = colors.surface,
-            tonalElevation = 4.dp,
             shadowElevation = 4.dp
         ) {
             Column {
@@ -766,7 +818,7 @@ fun MapControlButtons(
                     modifier = Modifier
                         .width(40.dp)
                         .align(Alignment.CenterHorizontally),
-                    color = colors.divider
+                    color = colors.line
                 )
                 Box(
                     modifier = Modifier
@@ -787,11 +839,6 @@ fun MapControlButtons(
 }
 
 
-private fun filteredPlacesForCount(places: List<Place>, filter: PlaceFilter): Int? {
-    if (filter.activeCount == 0 && filter.query.isBlank()) return null
-    return places.count { filter.matches(it) }
-}
-
 @Composable
 private fun AccessPathPlaceRow(place: Place, onClick: () -> Unit) {
     val colors = AccessPathTheme.colors
@@ -806,7 +853,7 @@ private fun AccessPathPlaceRow(place: Place, onClick: () -> Unit) {
         Icon(
             imageVector = place.category.getIcon(),
             contentDescription = null,
-            tint = colors.primary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(20.dp)
         )
         Column(modifier = Modifier.weight(1f)) {
@@ -863,33 +910,6 @@ private fun GoogleSuggestionRow(
         }
     }
 }
-
-/** Color de primer plano del semaforo (paleta WCAG AA del tema). */
-@Composable
-fun AccessibilityState.getColor() = when (this) {
-    AccessibilityState.GREEN -> AccessPathTheme.colors.accessVeryEasy
-    AccessibilityState.YELLOW -> AccessPathTheme.colors.accessModerate
-    AccessibilityState.RED -> AccessPathTheme.colors.accessDifficult
-    AccessibilityState.NO_DATA -> AccessPathTheme.colors.accessNoData
-}
-
-/** Color de fondo suave del semaforo (paleta WCAG AA del tema). */
-@Composable
-fun AccessibilityState.getBgColor() = when (this) {
-    AccessibilityState.GREEN -> AccessPathTheme.colors.accessVeryEasyBg
-    AccessibilityState.YELLOW -> AccessPathTheme.colors.accessModerateBg
-    AccessibilityState.RED -> AccessPathTheme.colors.accessDifficultBg
-    AccessibilityState.NO_DATA -> AccessPathTheme.colors.accessNoDataBg
-}
-
-/**
- * Color de texto/icono sobre [getColor] cuando se usa como fondo solido (por
- * ejemplo un chip seleccionado): blanco en claro (fondos oscuros) y negro en
- * oscuro (fondos claros). Asi todos los pares cumplen WCAG AA.
- */
-@Composable
-fun AccessibilityState.getOnColor(): Color =
-    if (AccessPathTheme.isDark) Color.Black else Color.White
 
 fun PlaceCategory.getIcon(): ImageVector = when (this) {
     PlaceCategory.RESTAURANT -> Icons.Default.Restaurant
