@@ -93,6 +93,17 @@ git) o con las claves `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`,
 `RELEASE_KEY_ALIAS` y `RELEASE_KEY_PASSWORD` de `local.properties`. Sin firma se
 genera un APK release `-unsigned`.
 
+### APK de release en GitHub Actions
+
+`.github/workflows/release-apk.yml` compila la APK en cada push a `main`, que
+incluye fusionar una PR. Se descarga desde la ejecucion, en "Artifacts", durante
+30 dias. Se configura en Settings > Secrets and variables > Actions:
+
+- Variable `API_BASE_URL` (obligatoria): URL https del backend.
+- Secretos `SIGNING_STORE_FILE_BASE64` (el keystore en base64),
+  `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` y `SIGNING_KEY_PASSWORD`. Sin
+  ellos la APK sale sin firmar y no se puede instalar.
+
 ### iOS en Linux/NixOS (xcross)
 
 En macOS con Xcode se abre `iosApp/iosApp.xcodeproj` (o se usa `make ios-build`

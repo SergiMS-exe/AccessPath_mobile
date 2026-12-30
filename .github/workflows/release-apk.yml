@@ -1,0 +1,83 @@
+name: APK de release
+
+# Fusionar una PR contra main tambien es un push a main, asi que este disparador
+# cubre los dos casos y no compila dos veces.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: assembleRelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Define API_BASE_URL
+        # Variable del repositorio (Settings > Secrets and variables > Actions >
+        # Variables). Sin ella la APK no sabria a que servidor conectarse.
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+        run: |
+          case "$API_BASE_URL" in
+            https://?*) echo "API_BASE_URL=$API_BASE_URL" >> local.properties ;;
+            *)
+              echo "::error::Define la variable de repositorio API_BASE_URL con la URL https del backend"
+              exit 1
+              ;;
+          esac
+
+      - name: Compile release APK
+        # Sin los secretos SIGNING_* Gradle genera la APK sin firmar.
+        env:
+          SIGNING_STORE_FILE_BASE64: ${{ secrets.SIGNING_STORE_FILE_BASE64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: >
+          ./gradlew :composeApp:assembleRelease --no-daemon
+          -PversionCode=${{ github.run_number }}
+          -PversionName=1.0.${{ github.run_number }}
+
+      - name: Prepare APK
+        id: apk
+        run: |
+          out=composeApp/build/outputs/apk/release
+          name="accesspath-1.0.${{ github.run_number }}"
+          mkdir -p dist
+          if [ -f "$out/composeApp-release.apk" ]; then
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify "$out/composeApp-release.apk"
+          else
+            name="$name-unsigned"
+            echo "::warning::APK sin firmar: no se puede instalar. Faltan los secretos SIGNING_*"
+          fi
+          cp "$out"/composeApp-release*.apk "dist/$name.apk"
+          # Necesario para leer los errores de una APK ofuscada con R8.
+          cp composeApp/build/outputs/mapping/release/mapping.txt "dist/$name-mapping.txt"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
