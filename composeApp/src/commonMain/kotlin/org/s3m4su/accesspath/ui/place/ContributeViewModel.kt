@@ -117,7 +117,11 @@ data class ContributeUiState(
         get() = commentChanged || hasPhotoChanges
 }
 
-class ContributeViewModel(private val placeId: Long) : ViewModel() {
+class ContributeViewModel(
+    private val placeId: Long,
+    /** Una respuesta o publicacion termino de guardarse con la pantalla ya cerrada. */
+    private val onSavedAfterClose: () -> Unit = {}
+) : ViewModel() {
 
     private val _state = MutableStateFlow(ContributeUiState())
     val state: StateFlow<ContributeUiState> = _state.asStateFlow()
@@ -129,6 +133,13 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
     // La pantalla se cerro sin nada pendiente: al volver se empieza de cero.
     private var needsReload = false
 
+    // Falso desde que se cierra la pantalla hasta que se vuelve a abrir.
+    private var visitOpen = true
+
+    // Cambia al empezar de cero: un guardado de una visita anterior que termina
+    // tarde no debe tocar el estado de la nueva.
+    private var visitId = 0
+
     init {
         loadNextQuestion()
         loadMySubmission()
@@ -136,6 +147,7 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
 
     /** Al abrir la pantalla: recarga si la visita anterior quedo terminada. */
     fun startVisit() {
+        visitOpen = true
         if (!needsReload) return
         needsReload = false
         loadNextQuestion()
@@ -148,8 +160,14 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
      * borrador sin publicar se conserva.
      */
     fun finishVisit() {
+        visitOpen = false
         val current = _state.value
         if (current.hasChanges && !current.published) return
+        resetVisit()
+    }
+
+    private fun resetVisit() {
+        visitId++
         questionJob?.cancel()
         submissionJob?.cancel()
         commentTouched = false
@@ -209,6 +227,7 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
     fun answer(option: AnswerOption) {
         if (_state.value.saving) return
         val criterion = _state.value.question?.criterion ?: return
+        val visit = visitId
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             ContributionApi.save(
@@ -219,6 +238,12 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                 )
             )
                 .onSuccess { result ->
+                    if (!visitOpen || visit != visitId) onSavedAfterClose()
+                    if (visit != visitId) {
+                        // La pregunta mostrada puede ser la que se acaba de guardar.
+                        if (visitOpen) loadNextQuestion()
+                        return@onSuccess
+                    }
                     val defined = option.outcome != AnswerOutcome.SIN_DATO
                     _state.update {
                         it.copy(
@@ -234,6 +259,7 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                     loadNextQuestion()
                 }
                 .onFailure {
+                    if (visit != visitId) return@onFailure
                     _state.update {
                         it.copy(
                             saving = false,
@@ -248,10 +274,15 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
     fun undo() {
         if (_state.value.saving) return
         val contributionId = _state.value.lastResult?.contributionId ?: return
+        val visit = visitId
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             ContributionApi.delete(contributionId)
                 .onSuccess {
+                    if (visit != visitId) {
+                        if (visitOpen) loadNextQuestion()
+                        return@onSuccess
+                    }
                     _state.update {
                         it.copy(
                             saving = false,
@@ -269,6 +300,7 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                     loadNextQuestion()
                 }
                 .onFailure {
+                    if (visit != visitId) return@onFailure
                     _state.update {
                         it.copy(saving = false, error = "No se pudo deshacer.")
                     }
@@ -445,6 +477,12 @@ class ContributeViewModel(private val placeId: Long) : ViewModel() {
                             published = true,
                             error = null
                         )
+                    }
+                    // Sin pantalla que lo recoja, se cierra aqui la visita: si no,
+                    // la siguiente se cerraria sola nada mas abrirse.
+                    if (!visitOpen) {
+                        onSavedAfterClose()
+                        resetVisit()
                     }
                 }
                 .onFailure { err ->

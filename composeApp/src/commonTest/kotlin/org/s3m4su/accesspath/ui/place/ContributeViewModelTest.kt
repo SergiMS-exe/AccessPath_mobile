@@ -1,5 +1,6 @@
 package org.s3m4su.accesspath.ui.place
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -388,5 +389,73 @@ class ContributeViewModelTest {
 
         assertEquals("Comentario previo", vm.state.value.originalComment)
         assertFalse(vm.state.value.hasChanges)
+    }
+
+    @Test
+    fun `si la publicacion termina tras cerrar la siguiente visita no se cierra sola`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion()) }
+        val pending = CompletableDeferred<Result<Unit>>()
+        SubmissionApi.saveOverride = { pending.await() }
+        var recorded = 0
+        val vm = ContributeViewModel(placeId = 1L, onSavedAfterClose = { recorded++ })
+        vm.onCommentChange("hola")
+        vm.publish()
+        vm.finishVisit()
+
+        pending.complete(Result.success(Unit))
+        assertEquals(1, recorded)
+
+        vm.startVisit()
+        assertFalse(vm.state.value.published)
+        assertFalse(vm.state.value.publishing)
+        assertEquals("", vm.state.value.comment)
+        assertNotNull(vm.state.value.question)
+    }
+
+    @Test
+    fun `si la publicacion falla tras cerrar se conserva el borrador`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion()) }
+        val pending = CompletableDeferred<Result<Unit>>()
+        SubmissionApi.saveOverride = { pending.await() }
+        var recorded = 0
+        val vm = ContributeViewModel(placeId = 1L, onSavedAfterClose = { recorded++ })
+        vm.onCommentChange("hola")
+        vm.publish()
+        vm.finishVisit()
+
+        pending.complete(Result.failure(RuntimeException("offline")))
+        vm.startVisit()
+
+        assertEquals(0, recorded)
+        assertEquals("hola", vm.state.value.comment)
+        assertNotNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `una respuesta guardada tras cerrar se anota y no cuenta en la visita siguiente`() = runTest {
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion()) }
+        val pending = CompletableDeferred<Result<ContributionResult>>()
+        ContributionApi.saveOverride = { pending.await() }
+        var recorded = 0
+        val vm = ContributeViewModel(placeId = 1L, onSavedAfterClose = { recorded++ })
+        vm.answer(Fixtures.nextQuestion().options.first())
+        assertTrue(vm.state.value.saving)
+        vm.finishVisit()
+
+        pending.complete(
+            Result.success(
+                ContributionResult(
+                    contributionId = 42L,
+                    criterion = Fixtures.criterionScore(),
+                    dimension = Fixtures.dimension()
+                )
+            )
+        )
+        assertEquals(1, recorded)
+
+        vm.startVisit()
+        assertEquals(0, vm.state.value.sessionAnsweredCount)
+        assertNull(vm.state.value.lastResult)
+        assertFalse(vm.state.value.saving)
     }
 }

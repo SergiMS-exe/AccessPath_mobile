@@ -115,7 +115,9 @@ fun ContributeScreen(
     val colors = AccessPathTheme.colors
     val placeId = place.id.toLongOrNull() ?: run { onClose(); return }
     val viewModel: ContributeViewModel =
-        viewModel(key = "contribute-${place.id}") { ContributeViewModel(placeId) }
+        viewModel(key = "contribute-${place.id}") {
+            ContributeViewModel(placeId, onSavedAfterClose = { MyReviewsStore.record(place) })
+        }
     val state by viewModel.state.collectAsState()
     val showQuestionSkeleton = rememberDelayedLoading(state.loading)
     val showQuestionLoading = state.loading || showQuestionSkeleton
