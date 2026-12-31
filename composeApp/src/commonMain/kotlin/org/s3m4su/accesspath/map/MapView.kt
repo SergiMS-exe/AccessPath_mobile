@@ -39,5 +39,7 @@ expect fun MapViewWithMarkers(
     // Se invoca cuando la camara deja de moverse, con region, centro y zoom.
     onCameraIdle: ((MapCameraState) -> Unit)? = null,
     // Se invoca al tocar el mapa (tap sin arrastrar).
-    onMapClick: (() -> Unit)? = null
+    onMapClick: (() -> Unit)? = null,
+    // Sitio elegido: se dibuja mas grande y nunca dentro de un grupo.
+    selectedPlaceId: String? = null
 )

@@ -22,5 +22,5 @@ object LegalLinks {
 val DATA_ATTRIBUTIONS: List<String> = listOf(
     "Lugares: © Overture Maps Foundation (CDLA Permissive 2.0 y licencias de sus fuentes).",
     "Mapa: © colaboradores de OpenStreetMap (ODbL).",
-    "Teselas y estilo: OpenFreeMap."
+    "Teselas y estilo: OpenFreeMap y OpenMapTiles."
 )

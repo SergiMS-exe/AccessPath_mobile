@@ -27,7 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.maplibre.android.MapLibre
@@ -42,7 +46,7 @@ import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
+private const val MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/positron"
 
 // Mismos colores que ACCESSIBILITY_STATE_META.markerHex en AccessPath_web.
 private const val MARKER_GREEN = 0xFF34A853.toInt()
@@ -50,15 +54,7 @@ private const val MARKER_YELLOW = 0xFFFBBC04.toInt()
 private const val MARKER_RED = 0xFFEA4335.toInt()
 private const val MARKER_NO_DATA = 0xFF757575.toInt()
 
-// Capas de POIs (iglesias, tiendas, restaurantes, transporte...) que
-// sobrecargan el mapa de accesibilidad. Se ocultan tras cargar el estilo.
-private val POI_LAYERS_TO_HIDE = listOf(
-    "poi_r20",
-    "poi_r7",
-    "poi_r1",
-    "poi_transit",
-    "airport"
-)
+private const val SELECTED_SCALE = 1.45f
 
 @Composable
 actual fun MapViewWithMarkers(
@@ -69,13 +65,21 @@ actual fun MapViewWithMarkers(
     places: List<Place>,
     onPlaceClick: (Place) -> Unit,
     onCameraIdle: ((MapCameraState) -> Unit)?,
-    onMapClick: (() -> Unit)?
+    onMapClick: (() -> Unit)?,
+    selectedPlaceId: String?
 ) {
     val context = LocalContext.current
     val onPlaceClickState = rememberUpdatedState(onPlaceClick)
     val onCameraIdleState = rememberUpdatedState(onCameraIdle)
     val onMapClickState = rememberUpdatedState(onMapClick)
     val placesState = rememberUpdatedState(places)
+    val selectedState = rememberUpdatedState(selectedPlaceId)
+    val textMeasurer = rememberTextMeasurer()
+    val clusterColor = MaterialTheme.colorScheme.primary
+    val clusterTextStyle = MaterialTheme.typography.titleSmall.copy(
+        color = MaterialTheme.colorScheme.onPrimary,
+        fontWeight = FontWeight.Bold
+    )
 
     val mapState = remember { mutableStateOf<MapLibreMap?>(null) }
     val mapViewState = remember { mutableStateOf<MapLibreMapView?>(null) }
@@ -174,22 +178,31 @@ actual fun MapViewWithMarkers(
                             val touch = runCatching {
                                 map.projection.toScreenLocation(latLng)
                             }.getOrNull()
+                            val zoomNow = map.cameraPosition.zoom.toFloat()
                             val hit = touch?.let { point ->
-                                findPlaceAt(point, placesState.value, map, density)
+                                val clusters = clusterPlaces(
+                                    placesState.value,
+                                    zoomNow,
+                                    selectedState.value
+                                )
+                                findClusterAt(point, clusters, map, density)
                             }
-                            if (hit != null) {
-                                onPlaceClickState.value(hit)
-                            } else {
-                                onMapClickState.value?.invoke()
+                            when {
+                                hit == null -> onMapClickState.value?.invoke()
+                                hit.places.size == 1 -> onPlaceClickState.value(hit.places.first())
+                                // Un grupo: acerca hasta que se separen sus sitios.
+                                else -> map.animateCamera(
+                                    CameraUpdateFactory.newLatLngZoom(
+                                        LatLng(hit.latitude, hit.longitude),
+                                        zoomToSplit(hit, zoomNow).toDouble()
+                                    )
+                                )
                             }
                             true
                         }
                         map.setStyle(
                             Style.Builder().fromUri(MAP_STYLE_URL),
-                            Style.OnStyleLoaded { style ->
-                                POI_LAYERS_TO_HIDE.forEach { layerId ->
-                                    style.removeLayer(layerId)
-                                }
+                            Style.OnStyleLoaded {
                                 styleReady.value = true
                                 cameraTick.value++
                                 scheduleReport(100)
@@ -207,18 +220,34 @@ actual fun MapViewWithMarkers(
             val map = mapState.value ?: return@Canvas
             if (!styleReady.value) return@Canvas
             cameraTick.value
-            val placesNow = places
-            placesNow.forEach { place ->
+            val zoomNow = map.cameraPosition.zoom.toFloat()
+            clusterPlaces(places, zoomNow, selectedPlaceId).forEach { cluster ->
                 val point = runCatching {
-                    map.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
+                    map.projection.toScreenLocation(LatLng(cluster.latitude, cluster.longitude))
                 }.getOrNull() ?: return@forEach
+                if (cluster.places.size > 1) {
+                    val center = Offset(point.x, point.y)
+                    drawCircle(Color.White, radius = 22f * density, center = center)
+                    drawCircle(clusterColor, radius = 20f * density, center = center)
+                    val label = textMeasurer.measure(cluster.places.size.toString(), clusterTextStyle)
+                    drawText(
+                        label,
+                        topLeft = Offset(
+                            point.x - label.size.width / 2f,
+                            point.y - label.size.height / 2f
+                        )
+                    )
+                    return@forEach
+                }
+                val place = cluster.places.first()
                 val bitmap = markerBitmaps[place.overallState] ?: return@forEach
-                val width = 27f * density
-                val height = 43f * density
-                drawImage(
-                    image = bitmap.asImageBitmap(),
-                    topLeft = Offset(point.x - width / 2f, point.y - height)
-                )
+                val tip = Offset(point.x, point.y)
+                scale(if (place.id == selectedPlaceId) SELECTED_SCALE else 1f, pivot = tip) {
+                    drawImage(
+                        image = bitmap.asImageBitmap(),
+                        topLeft = Offset(point.x - 27f * density / 2f, point.y - 43f * density)
+                    )
+                }
             }
         }
 
@@ -257,30 +286,26 @@ actual fun MapViewWithMarkers(
     }
 }
 
-/** Devuelve el lugar cuyo pin contiene el punto de pantalla indicado. */
-private fun findPlaceAt(
+/** Devuelve el pin o el grupo que contiene el punto de pantalla indicado. */
+private fun findClusterAt(
     point: android.graphics.PointF,
-    places: List<Place>,
+    clusters: List<MarkerCluster>,
     map: MapLibreMap,
     density: Float
-): Place? {
-    val pinWidth = 27f * density
-    val pinHeight = 43f * density
+): MarkerCluster? {
     val padding = 6f * density
-    // Recorre en orden inverso para que el pin dibujado encima gane si se solapan.
-    places.asReversed().forEach { place ->
+    // Recorre en orden inverso para que lo dibujado encima gane si se solapan.
+    return clusters.asReversed().firstOrNull { cluster ->
         val projected = runCatching {
-            map.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
-        }.getOrNull() ?: return@forEach
-        val left = projected.x - pinWidth / 2f - padding
-        val right = projected.x + pinWidth / 2f + padding
-        val top = projected.y - pinHeight - padding
-        val bottom = projected.y + padding
-        if (point.x in left..right && point.y in top..bottom) {
-            return place
-        }
+            map.projection.toScreenLocation(LatLng(cluster.latitude, cluster.longitude))
+        }.getOrNull() ?: return@firstOrNull false
+        val isGroup = cluster.places.size > 1
+        val halfWidth = (if (isGroup) 22f else 13.5f) * density + padding
+        val above = (if (isGroup) 22f else 43f) * density + padding
+        val below = (if (isGroup) 22f else 0f) * density + padding
+        point.x in (projected.x - halfWidth)..(projected.x + halfWidth) &&
+            point.y in (projected.y - above)..(projected.y + below)
     }
-    return null
 }
 
 /**
@@ -372,6 +397,7 @@ actual fun MapView(
         places = emptyList(),
         onPlaceClick = {},
         onCameraIdle = null,
-        onMapClick = null
+        onMapClick = null,
+        selectedPlaceId = null
     )
 }
