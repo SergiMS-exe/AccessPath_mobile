@@ -187,6 +187,7 @@ fun LandingScreen(
                     longitude = center.longitude,
                     zoom = state.zoom,
                     places = mapPlaces,
+                    selectedPlaceId = selectedPlace?.id,
                     onPlaceClick = { pin ->
                         // El pin lleva el estado personal; seleccionamos el original.
                         val place = visiblePlaces.firstOrNull { it.id == pin.id } ?: pin

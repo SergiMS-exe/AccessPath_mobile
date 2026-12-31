@@ -15,7 +15,10 @@ import platform.CoreGraphics.kCGLineJoinRound
 import platform.CoreLocation.CLLocationCoordinate2DMake
 import platform.MapKit.*
 import platform.darwin.NSObject
+import platform.UIKit.UIBezierPath
 import platform.UIKit.UIColor
+import platform.UIKit.UIGraphicsImageRenderer
+import platform.UIKit.UIImage
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 
@@ -29,7 +32,8 @@ actual fun MapViewWithMarkers(
     places: List<Place>,
     onPlaceClick: (Place) -> Unit,
     onCameraIdle: ((MapCameraState) -> Unit)?,
-    onMapClick: (() -> Unit)?
+    onMapClick: (() -> Unit)?,
+    selectedPlaceId: String?
 ) {
     val metersPerZoom = remember(zoom) {
         val baseMeters = 1000.0
@@ -121,6 +125,8 @@ actual fun MapViewWithMarkers(
         factory = {
             MKMapView().apply {
                 showsUserLocation = true
+                // Sin iconos de comercios ni monumentos: solo calles y nombres.
+                showsPointsOfInterest = false
 
                 val region = MKCoordinateRegionMakeWithDistance(
                     CLLocationCoordinate2DMake(latitude, longitude),
@@ -172,7 +178,8 @@ actual fun MapView(
         places = emptyList(),
         onPlaceClick = {},
         onCameraIdle = null,
-        onMapClick = null
+        onMapClick = null,
+        selectedPlaceId = null
     )
 }
 

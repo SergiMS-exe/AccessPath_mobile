@@ -94,6 +94,8 @@ object PlaceApi {
                 parameter("max_lat", maxLat)
                 parameter("min_lng", minLng)
                 parameter("max_lng", maxLng)
+                // El maximo del servidor: con los 100 por defecto los grupos contarian de menos.
+                parameter("limit", 500)
                 filters.applyTo(this)
             }.body<ApiResponse<List<PlaceMapItemDto>>>().data.orEmpty()
                 .map { it.toDomain() }
