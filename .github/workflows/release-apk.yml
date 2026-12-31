@@ -1,7 +1,8 @@
 name: APK de release
 
-# Fusionar una PR contra main tambien es un push a main, asi que este disparador
-# cubre los dos casos y no compila dos veces.
+# Cada push a main (tambien al fusionar una PR) compila la APK firmada y la
+# publica en Releases. Necesita los secretos SIGNING_* y la variable
+# API_BASE_URL (ver README).
 on:
   push:
     branches: [main]
@@ -11,25 +12,42 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-apk
+  cancel-in-progress: false
 
 jobs:
   apk:
     name: assembleRelease
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      VERSION: 1.0.${{ github.run_number }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Comprobar que hay firma
+        env:
+          STORE: ${{ secrets.SIGNING_STORE_FILE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -z "$STORE" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Faltan secretos SIGNING_* en el repositorio: sin firma la APK no se puede instalar (ver README)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
 
       - name: Setup JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v5
 
       - name: Define API_BASE_URL
         # Variable del repositorio (Settings > Secrets and variables > Actions >
@@ -46,38 +64,33 @@ jobs:
           esac
 
       - name: Compile release APK
-        # Sin los secretos SIGNING_* Gradle genera la APK sin firmar.
         env:
           SIGNING_STORE_FILE_BASE64: ${{ secrets.SIGNING_STORE_FILE_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-        run: >
+        run: >-
           ./gradlew :composeApp:assembleRelease --no-daemon
           -PversionCode=${{ github.run_number }}
-          -PversionName=1.0.${{ github.run_number }}
+          -PversionName="$VERSION"
 
-      - name: Prepare APK
-        id: apk
+      - name: Verificar la firma
         run: |
           out=composeApp/build/outputs/apk/release
-          name="accesspath-1.0.${{ github.run_number }}"
-          mkdir -p dist
-          if [ -f "$out/composeApp-release.apk" ]; then
-            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify "$out/composeApp-release.apk"
-          else
-            name="$name-unsigned"
-            echo "::warning::APK sin firmar: no se puede instalar. Faltan los secretos SIGNING_*"
-          fi
-          cp "$out"/composeApp-release*.apk "dist/$name.apk"
-          # Necesario para leer los errores de una APK ofuscada con R8.
-          cp composeApp/build/outputs/mapping/release/mapping.txt "dist/$name-mapping.txt"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
+          mv "$out/composeApp-release.apk" "accesspath-$VERSION.apk"
+          "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify "accesspath-$VERSION.apk"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      # Necesario para leer los errores de una APK ofuscada con R8.
+      - name: Guardar el mapping
+        uses: actions/upload-artifact@v7
         with:
-          name: ${{ steps.apk.outputs.name }}
-          path: dist/
+          name: mapping-${{ env.VERSION }}
+          path: composeApp/build/outputs/mapping/release/mapping.txt
           if-no-files-found: error
-          retention-days: 30
+
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "v$VERSION" "accesspath-$VERSION.apk"
+          --target "$GITHUB_SHA" --title "AccessPath $VERSION" --generate-notes

@@ -21,6 +21,8 @@ pluginManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
+        // Espejo de Google de Maven Central: este responde 429 a veces a los ejecutores de CI.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -46,6 +48,8 @@ dependencyResolutionManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
+        // Espejo de Google de Maven Central: este responde 429 a veces a los ejecutores de CI.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }
         mavenCentral()
     }
 }
