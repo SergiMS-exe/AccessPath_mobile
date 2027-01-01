@@ -28,6 +28,11 @@ val apiBaseUrl: String = localProps.getProperty("API_BASE_URL")
         "  API_BASE_URL=https://tu-dominio.example.com"
     )
 
+// URL de apoyo al proyecto: variable de entorno o local.properties (vacio = ocultar).
+val buyMeACoffeeUrl: String = System.getenv("BUY_ME_A_COFFEE_URL")
+    ?: localProps.getProperty("BUY_ME_A_COFFEE_URL")
+    ?: ""
+
 // Firma de release: variables de entorno (CI), composeApp/signing.properties
 // o las claves historicas RELEASE_* de local.properties.
 val signingProps: Properties = Properties().apply {
@@ -43,6 +48,7 @@ buildkonfig {
     // (dev local, CI, prod) defina el suyo sin modificar el repo.
     defaultConfigs {
         buildConfigField(FieldSpec.Type.STRING, "API_BASE_URL", apiBaseUrl)
+        buildConfigField(FieldSpec.Type.STRING, "BUY_ME_A_COFFEE_URL", buyMeACoffeeUrl)
     }
 
 }

@@ -2,6 +2,8 @@ package org.s3m4su.accesspath.navigation
 
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.location.Location
+import org.s3m4su.accesspath.map.MapBounds
+import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 
 /** Pantallas registradas en el stack de navegacion. */
@@ -19,7 +21,11 @@ sealed interface AppScreen {
     data object Settings : AppScreen
     data object SavedPlaces : AppScreen
     data object MyReviews : AppScreen
-    data class NearbyPlaces(val center: Location) : AppScreen
+    data class NearbyPlaces(
+        val center: Location,
+        val bounds: MapBounds? = null,
+        val filter: PlaceFilter = PlaceFilter()
+    ) : AppScreen
 }
 
 /** Pantallas que entran deslizando de abajo arriba (modal sobre la anterior). */

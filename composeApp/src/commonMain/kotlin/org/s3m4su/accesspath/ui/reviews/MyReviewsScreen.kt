@@ -88,7 +88,7 @@ fun MyReviewsScreen(
                         IntroText("Aún no has valorado ningún sitio desde este dispositivo.")
                         PrimaryButton(
                             text = "Abrir el mapa",
-                            onClick = { onDrawerItemSelected(DrawerMenuItem.MAP) },
+                            onClick = { onDrawerItemSelected(DrawerMenuItem.EXPLORE) },
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {

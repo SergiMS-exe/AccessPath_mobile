@@ -248,6 +248,37 @@ class NearbyPlacesViewModelTest {
     }
 
     @Test
+    fun `loadArea pide los sitios visibles del mapa y los ordena por distancia`() = runTest {
+        var capturedBounds: List<Double>? = null
+        var capturedFilters: org.s3m4su.accesspath.data.api.PlaceFilters? = null
+        val far = Fixtures.place(id = "1", name = "Lejos")
+        val near = Fixtures.place(id = "2", name = "Cerca")
+        PlaceApi.mapPinsWithFiltersOverride = { minLat, maxLat, minLng, maxLng, filters ->
+            capturedBounds = listOf(minLat, maxLat, minLng, maxLng)
+            capturedFilters = filters
+            Result.success(listOf(far, near))
+        }
+        val filters = org.s3m4su.accesspath.data.api.PlaceFilters(
+            criteria = setOf("acceso.entrada"),
+            categories = setOf("cafe")
+        )
+        val vm = NearbyPlacesViewModel()
+        val bounds = org.s3m4su.accesspath.map.MapBounds(43.0, 44.0, -6.0, -5.0)
+        vm.loadArea(
+            bounds = bounds,
+            center = org.s3m4su.accesspath.location.Location(43.3619, -5.8494),
+            filters = filters
+        )
+
+        assertEquals(listOf(43.0, 44.0, -6.0, -5.0), capturedBounds)
+        assertEquals(filters, capturedFilters)
+        assertFalse(vm.state.value.loading)
+        assertTrue(vm.state.value.endReached)
+        assertEquals(setOf("1", "2"), vm.state.value.places.map { it.place.id }.toSet())
+        assertTrue(vm.state.value.places.zipWithNext().all { (a, b) -> a.distanceKm <= b.distanceKm })
+    }
+
+    @Test
     fun `load enriquece con apto para mi cuando hay sesion`() = runTest {
         AuthRepository.loginOverride = { _, _ ->
             Result.success(org.s3m4su.accesspath.data.auth.LoginResponse("t", "r", Fixtures.testUser))

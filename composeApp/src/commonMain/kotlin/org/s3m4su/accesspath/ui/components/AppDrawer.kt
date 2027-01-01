@@ -15,9 +15,9 @@ import org.s3m4su.accesspath.data.auth.AuthState
 
 /**
  * Envoltura comun del menu lateral (drawer) para todas las vistas de nivel
- * superior. Mantiene el mismo DrawerMenu en listados, inicio, guardados,
- * valoraciones y configuracion, para poder saltar entre destinos sin volver
- * al mapa. El contenido recibe [content] con la accion para abrir el drawer.
+ * superior. Mantiene el mismo DrawerMenu en explorar, guardados, valoraciones
+ * y configuracion, para poder saltar entre destinos sin volver al mapa. El
+ * contenido recibe [content] con la accion para abrir el drawer.
  */
 @Composable
 fun AppDrawer(

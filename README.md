@@ -47,6 +47,9 @@ iosApp/               # Wrapper nativo iOS (SwiftUI)
    ```
    El mapa usa MapLibre con tiles publicos de OpenFreeMap: no necesita clave
    de API de Google Maps.
+4. Opcional: define `BUY_ME_A_COFFEE_URL` como variable de entorno (o en
+   `local.properties`) para la URL del boton «Apóyame». Si se deja vacia, el
+   boton no se muestra.
 
 ### iOS
 

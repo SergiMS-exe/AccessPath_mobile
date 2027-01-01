@@ -16,6 +16,13 @@ import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.PlaceFilters
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
+import org.s3m4su.accesspath.location.Location
+import org.s3m4su.accesspath.map.MapBounds
+import kotlin.math.PI
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Estado de la hoja de sitios cercanos.
@@ -44,6 +51,13 @@ private data class NearbyRequest(
     val filters: PlaceFilters = PlaceFilters.None
 )
 
+/** Peticion de los sitios de la zona visible del mapa. */
+private data class AreaRequest(
+    val bounds: MapBounds,
+    val center: Location,
+    val filters: PlaceFilters = PlaceFilters.None
+)
+
 /**
  * Carga GET /places/nearby: sitios cercanos ya valorados, ordenados por
  * distancia al punto indicado. La lista esta paginada (limit/offset) y la UI
@@ -55,6 +69,7 @@ class NearbyPlacesViewModel : ViewModel() {
     val state: StateFlow<NearbyPlacesUiState> = _state.asStateFlow()
 
     private var lastRequest: NearbyRequest? = null
+    private var lastArea: AreaRequest? = null
     private var currentFilters: PlaceFilters = PlaceFilters.None
     private var loadJob: Job? = null
     private var nextOffset: Int = 0
@@ -76,6 +91,7 @@ class NearbyPlacesViewModel : ViewModel() {
         currentFilters = filters
         val request = NearbyRequest(latitude, longitude, radiusKm, filters)
         lastRequest = request
+        lastArea = null
         generation++
         val gen = generation
         loadJob?.cancel()
@@ -94,10 +110,42 @@ class NearbyPlacesViewModel : ViewModel() {
         loadJob = viewModelScope.launch { fetchPage(gen, request, offset = 0, initial = true) }
     }
 
+    /** Carga los sitios de la zona visible del mapa, con su distancia al centro. */
+    fun loadArea(
+        bounds: MapBounds,
+        center: Location,
+        filters: PlaceFilters = currentFilters
+    ) {
+        currentFilters = filters
+        val request = AreaRequest(bounds, center, filters)
+        lastArea = request
+        lastRequest = null
+        generation++
+        val gen = generation
+        loadJob?.cancel()
+        nextOffset = 0
+        _state.update {
+            it.copy(
+                loading = true,
+                loadingMore = false,
+                places = emptyList(),
+                endReached = true,
+                error = null,
+                fitByPlaceId = emptyMap(),
+                fitLoading = false
+            )
+        }
+        loadJob = viewModelScope.launch { fetchArea(gen, request) }
+    }
+
     /** Aplica nuevos filtros por criterio/categoria y recarga la primera pagina. */
     fun applyFilters(filters: PlaceFilters) {
         if (filters == currentFilters) return
         currentFilters = filters
+        lastArea?.let { area ->
+            loadArea(area.bounds, area.center, filters)
+            return
+        }
         val request = lastRequest
         if (request == null) return
         load(request.latitude, request.longitude, request.radiusKm, filters)
@@ -184,6 +232,56 @@ class NearbyPlacesViewModel : ViewModel() {
             }
     }
 
+    private suspend fun fetchArea(gen: Int, request: AreaRequest) {
+        val result = PlaceApi.mapPins(
+            minLat = request.bounds.minLat,
+            maxLat = request.bounds.maxLat,
+            minLng = request.bounds.minLng,
+            maxLng = request.bounds.maxLng,
+            filters = request.filters
+        )
+        if (gen != generation) return
+
+        result
+            .onSuccess { places ->
+                val nearby = places.map { place ->
+                    NearbyPlace(
+                        place = place,
+                        distanceKm = distanceKm(
+                            request.center.latitude,
+                            request.center.longitude,
+                            place.latitude,
+                            place.longitude
+                        )
+                    )
+                }.sortedBy { it.distanceKm }
+                val fitIds = fitIdsFor(nearby)
+                _state.update { current ->
+                    current.copy(
+                        loading = false,
+                        loadingMore = false,
+                        places = nearby,
+                        endReached = true,
+                        error = null,
+                        fitLoading = fitIds.isNotEmpty()
+                    )
+                }
+                if (fitIds.isNotEmpty()) {
+                    viewModelScope.launch { loadFit(gen, fitIds) }
+                }
+            }
+            .onFailure { e ->
+                _state.update { current ->
+                    current.copy(
+                        loading = false,
+                        loadingMore = false,
+                        error = e.message?.takeIf { msg -> msg.isNotBlank() }
+                            ?: "No se pudieron cargar los sitios de esta zona. Comprueba tu conexión."
+                    )
+                }
+            }
+    }
+
     /** Ids a consultar en "Apto para mi"; vacio si no hay sesion. */
     private fun fitIdsFor(page: List<NearbyPlace>): List<Long> {
         if (AuthRepository.state.value !is AuthState.Authenticated) return emptyList()
@@ -209,6 +307,10 @@ class NearbyPlacesViewModel : ViewModel() {
      * sitios, o la siguiente pagina si el fallo fue al paginar.
      */
     fun retry() {
+        lastArea?.let { area ->
+            loadArea(area.bounds, area.center, area.filters)
+            return
+        }
         val request = lastRequest ?: return
         if (_state.value.places.isEmpty()) {
             load(request.latitude, request.longitude, request.radiusKm, request.filters)
@@ -217,4 +319,13 @@ class NearbyPlacesViewModel : ViewModel() {
             loadMore()
         }
     }
+}
+
+/** Distancia en kilometros entre dos puntos (haversine). */
+private fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+    val dLat = (lat2 - lat1) * PI / 180.0
+    val dLng = (lng2 - lng1) * PI / 180.0
+    val a = sin(dLat / 2) * sin(dLat / 2) +
+        cos(lat1 * PI / 180.0) * cos(lat2 * PI / 180.0) * sin(dLng / 2) * sin(dLng / 2)
+    return 2.0 * 6371.0 * asin(sqrt(a.coerceIn(0.0, 1.0)))
 }

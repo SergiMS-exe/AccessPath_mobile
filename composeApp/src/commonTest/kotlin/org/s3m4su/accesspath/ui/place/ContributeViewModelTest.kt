@@ -12,6 +12,7 @@ import org.s3m4su.accesspath.data.accessibility.MyAnswer
 import org.s3m4su.accesspath.data.accessibility.MySubmission
 import org.s3m4su.accesspath.data.accessibility.SubmissionPhoto
 import org.s3m4su.accesspath.data.api.ContributionApi
+import org.s3m4su.accesspath.data.api.FormApi
 import org.s3m4su.accesspath.data.api.PlaceApi
 import org.s3m4su.accesspath.data.api.SubmissionApi
 import org.s3m4su.accesspath.data.api.SubmissionRequestDto
@@ -223,13 +224,13 @@ class ContributeViewModelTest {
     }
 
     @Test
-    fun `publish without changes shows an error and does not call api`() = runTest {
+    fun `publish without changes finishes without calling api or showing error`() = runTest {
         ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
         SubmissionApi.saveOverride = { error("should not be called") }
         val vm = ContributeViewModel(placeId = 1L)
         vm.publish()
-        assertNotNull(vm.state.value.error)
-        assertFalse(vm.state.value.published)
+        assertNull(vm.state.value.error)
+        assertTrue(vm.state.value.published)
     }
 
     @Test
@@ -359,6 +360,100 @@ class ContributeViewModelTest {
 
         assertEquals("a medias", vm.state.value.comment)
         assertEquals(1, questions)
+    }
+
+    @Test
+    fun `updateAnswer cambia la opcion sin incrementar las respuestas`() = runTest {
+        val question = Fixtures.nextQuestion()
+        var calls = 0
+        ContributionApi.nextQuestionOverride = {
+            calls++
+            Result.success(if (calls == 1) question else Fixtures.nextQuestion(criterion = null))
+        }
+        val result = ContributionResult(
+            contributionId = 42L,
+            criterion = Fixtures.criterionScore(),
+            dimension = Fixtures.dimension()
+        )
+        ContributionApi.saveOverride = { Result.success(result) }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.answer(question.options.first())
+        assertEquals("Si", vm.state.value.answers.single().answerLabel)
+
+        vm.updateAnswer(question.criterion!!.id, question.options[1])
+
+        assertEquals(1, vm.state.value.answers.size)
+        assertEquals("No", vm.state.value.answers.single().answerLabel)
+        assertEquals(1, vm.state.value.sessionAnsweredCount)
+        assertNull(vm.state.value.editingAnswerId)
+    }
+
+    @Test
+    fun `deleteAnswer borra la respuesta y actualiza los contadores`() = runTest {
+        val question = Fixtures.nextQuestion()
+        var calls = 0
+        ContributionApi.nextQuestionOverride = {
+            calls++
+            Result.success(if (calls == 1) question else Fixtures.nextQuestion(criterion = null))
+        }
+        ContributionApi.saveOverride = {
+            Result.success(
+                ContributionResult(
+                    contributionId = 42L,
+                    criterion = Fixtures.criterionScore(),
+                    dimension = Fixtures.dimension()
+                )
+            )
+        }
+        var deletedId: Long? = null
+        ContributionApi.deleteOverride = { id ->
+            deletedId = id
+            Result.success(
+                ContributionResult(
+                    contributionId = null,
+                    criterion = Fixtures.criterionScore(),
+                    dimension = Fixtures.dimension()
+                )
+            )
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        vm.answer(question.options.first())
+        val answer = vm.state.value.answers.single()
+
+        vm.deleteAnswer(answer)
+
+        assertEquals(42L, deletedId)
+        assertTrue(vm.state.value.answers.isEmpty())
+        assertEquals(0, vm.state.value.answeredCount)
+        assertEquals(0, vm.state.value.sessionAnsweredCount)
+    }
+
+    @Test
+    fun `startEditingAnswer carga las opciones del catalogo si faltan`() = runTest {
+        loginAs()
+        ContributionApi.nextQuestionOverride = { Result.success(Fixtures.nextQuestion(criterion = null)) }
+        PlaceApi.detailOverride = { Result.success(Fixtures.placeDetail().copy(mySubmission = mine())) }
+        val option = Fixtures.answerOption(id = 9, criterionId = 2, label = "No")
+        FormApi.dimensionsOverride = {
+            Result.success(
+                listOf(
+                    Fixtures.dimensionCatalog(
+                        criteria = listOf(
+                            Fixtures.criterion(id = 2, prompt = "?Hay escalon?").copy(options = listOf(option))
+                        )
+                    )
+                )
+            )
+        }
+        val vm = ContributeViewModel(placeId = 1L)
+        val existing = vm.state.value.answers.single()
+
+        vm.startEditingAnswer(existing.criterionId)
+
+        assertEquals(2L, vm.state.value.editingAnswerId)
+        val edited = vm.state.value.answers.single()
+        assertEquals(listOf(option), edited.options)
+        assertEquals("?Hay escalon?", edited.prompt)
     }
 
     @Test

@@ -16,6 +16,7 @@ import org.s3m4su.accesspath.data.accessibility.NextQuestion
 import org.s3m4su.accesspath.data.accessibility.SubmissionPhoto
 import org.s3m4su.accesspath.data.api.ContributionApi
 import org.s3m4su.accesspath.data.api.ContributionRequestDto
+import org.s3m4su.accesspath.data.api.FormApi
 import org.s3m4su.accesspath.data.api.PhotoInputDto
 import org.s3m4su.accesspath.data.api.PhotoUpdateDto
 import org.s3m4su.accesspath.data.api.PlaceApi
@@ -58,6 +59,19 @@ data class ExistingPhotoEdit(
     val description: String? = null
 )
 
+/** Respuesta ya dada, con lo necesario para verla, cambiarla o borrarla. */
+data class AnsweredQuestion(
+    val contributionId: Long,
+    val criterionId: Long,
+    val criterionKey: String,
+    val prompt: String,
+    val answerOptionId: Long,
+    val answerLabel: String,
+    val outcome: AnswerOutcome = AnswerOutcome.SIN_DATO,
+    val options: List<AnswerOption> = emptyList(),
+    val fromSession: Boolean = false
+)
+
 /**
  * Estado de "Cuenta tu experiencia": un unico flujo con respuestas,
  * comentario y fotos. Las respuestas se guardan al responder; el comentario y
@@ -86,7 +100,13 @@ data class ContributeUiState(
     val photoEdits: Map<Long, ExistingPhotoEdit> = emptyMap(),
     val deletedPhotoIds: Set<Long> = emptySet(),
     val photoError: String? = null,
-    val published: Boolean = false
+    val published: Boolean = false,
+    /** Respuestas dadas (previas + esta visita) con su opcion elegida. */
+    val answers: List<AnsweredQuestion> = emptyList(),
+    /** Criterion cuya respuesta se esta editando en preguntas. */
+    val editingAnswerId: Long? = null,
+    /** Criterion cuyas opciones se estan pidiendo al catalogo. */
+    val loadingAnswerOptionsFor: Long? = null
 ) {
     val keptExistingPhotos: List<SubmissionPhoto>
         get() = mySubmission?.photos.orEmpty().filter { it.id !in deletedPhotoIds }
@@ -207,13 +227,31 @@ class ContributeViewModel(
             PlaceApi.detail(placeId)
                 .onSuccess { detail ->
                     val mine = detail.mySubmission
+                    val prompts = detail.accessibility.dimensions
+                        .flatMap { it.criteria }
+                        .associate { it.criterionId to it.prompt }
+                    val fromMine = mine?.answers.orEmpty().map { answer ->
+                        AnsweredQuestion(
+                            contributionId = answer.contributionId,
+                            criterionId = answer.criterionId,
+                            criterionKey = answer.criterionKey,
+                            prompt = prompts[answer.criterionId] ?: answer.criterionKey,
+                            answerOptionId = answer.answerOptionId,
+                            answerLabel = answer.label,
+                            outcome = answer.outcome,
+                            fromSession = false
+                        )
+                    }
                     _state.update { current ->
                         current.copy(
                             loadingSubmission = false,
                             mySubmission = mine,
                             comment = if (commentTouched) current.comment else mine?.comment.orEmpty(),
                             originalComment = mine?.comment.orEmpty(),
-                            answeredCount = maxOf(current.answeredCount, mine?.answers?.size ?: 0)
+                            answeredCount = maxOf(current.answeredCount, mine?.answers?.size ?: 0),
+                            answers = current.answers.filter { cur ->
+                                fromMine.none { it.criterionId == cur.criterionId }
+                            } + fromMine
                         )
                     }
                 }
@@ -226,7 +264,9 @@ class ContributeViewModel(
     /** Guarda la respuesta elegida (upsert) y avanza a la siguiente pregunta. */
     fun answer(option: AnswerOption) {
         if (_state.value.saving) return
-        val criterion = _state.value.question?.criterion ?: return
+        val currentQuestion = _state.value.question ?: return
+        val criterion = currentQuestion.criterion ?: return
+        val questionOptions = currentQuestion.options
         val visit = visitId
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
@@ -245,15 +285,27 @@ class ContributeViewModel(
                         return@onSuccess
                     }
                     val defined = option.outcome != AnswerOutcome.SIN_DATO
-                    _state.update {
-                        it.copy(
+                    _state.update { current ->
+                        current.copy(
                             saving = false,
                             lastResult = result,
-                            answeredCount = it.answeredCount + 1,
-                            sessionAnsweredCount = it.sessionAnsweredCount + 1,
-                            sessionDefinedCount = it.sessionDefinedCount + if (defined) 1 else 0,
+                            answeredCount = current.answeredCount + 1,
+                            sessionAnsweredCount = current.sessionAnsweredCount + 1,
+                            sessionDefinedCount = current.sessionDefinedCount + if (defined) 1 else 0,
                             lastAnswerDefined = defined,
-                            error = null
+                            error = null,
+                            answers = current.answers.filterNot { it.criterionId == criterion.id } +
+                                AnsweredQuestion(
+                                    contributionId = result.contributionId ?: 0L,
+                                    criterionId = criterion.id,
+                                    criterionKey = criterion.key,
+                                    prompt = criterion.prompt,
+                                    answerOptionId = option.id,
+                                    answerLabel = option.label,
+                                    outcome = option.outcome,
+                                    options = questionOptions,
+                                    fromSession = true
+                                )
                         )
                     }
                     loadNextQuestion()
@@ -283,17 +335,20 @@ class ContributeViewModel(
                         if (visitOpen) loadNextQuestion()
                         return@onSuccess
                     }
-                    _state.update {
-                        it.copy(
+                    _state.update { current ->
+                        val criterionId = current.lastResult?.criterion?.criterionId
+                        current.copy(
                             saving = false,
                             lastResult = null,
-                            answeredCount = (it.answeredCount - 1).coerceAtLeast(0),
-                            sessionAnsweredCount = (it.sessionAnsweredCount - 1).coerceAtLeast(0),
+                            answeredCount = (current.answeredCount - 1).coerceAtLeast(0),
+                            sessionAnsweredCount = (current.sessionAnsweredCount - 1).coerceAtLeast(0),
                             sessionDefinedCount = (
-                                it.sessionDefinedCount - if (it.lastAnswerDefined) 1 else 0
+                                current.sessionDefinedCount - if (current.lastAnswerDefined) 1 else 0
                             ).coerceAtLeast(0),
                             lastAnswerDefined = false,
-                            error = null
+                            error = null,
+                            answers = if (criterionId == null) current.answers
+                            else current.answers.filterNot { it.criterionId == criterionId }
                         )
                     }
                     // La pregunta deshecha vuelve a estar disponible.
@@ -303,6 +358,164 @@ class ContributeViewModel(
                     if (visit != visitId) return@onFailure
                     _state.update {
                         it.copy(saving = false, error = "No se pudo deshacer.")
+                    }
+                }
+        }
+    }
+
+    /** Abre el selector para cambiar una respuesta ya dada (carga opciones si hace falta). */
+    fun startEditingAnswer(criterionId: Long) {
+        val answer = _state.value.answers.firstOrNull { it.criterionId == criterionId } ?: return
+        if (answer.options.isNotEmpty()) {
+            _state.update { it.copy(editingAnswerId = criterionId, error = null) }
+            return
+        }
+        if (_state.value.loadingAnswerOptionsFor == criterionId) return
+        val visit = visitId
+        _state.update { it.copy(loadingAnswerOptionsFor = criterionId, error = null) }
+        viewModelScope.launch {
+            FormApi.dimensions()
+                .onSuccess { dimensions ->
+                    if (visit != visitId) return@onSuccess
+                    val criteria = dimensions.flatMap { it.criteria }.associateBy { it.id }
+                    _state.update { current ->
+                        current.copy(
+                            loadingAnswerOptionsFor = null,
+                            editingAnswerId = criterionId,
+                            answers = current.answers.map { item ->
+                                val criterion = criteria[item.criterionId]
+                                if (criterion == null) item
+                                else item.copy(
+                                    prompt = criterion.prompt.ifBlank { item.prompt },
+                                    options = criterion.options
+                                )
+                            }
+                        )
+                    }
+                }
+                .onFailure {
+                    if (visit != visitId) return@onFailure
+                    _state.update {
+                        it.copy(
+                            loadingAnswerOptionsFor = null,
+                            error = "No se pudieron cargar las opciones de la respuesta."
+                        )
+                    }
+                }
+        }
+    }
+
+    fun cancelEditingAnswer() {
+        _state.update { it.copy(editingAnswerId = null) }
+    }
+
+    /** Cambia la opcion de una respuesta ya guardada sin tocar el resto. */
+    fun updateAnswer(criterionId: Long, option: AnswerOption) {
+        if (_state.value.saving) return
+        val answer = _state.value.answers.firstOrNull { it.criterionId == criterionId } ?: return
+        if (answer.contributionId == 0L) {
+            _state.update { it.copy(error = "No se pudo identificar la respuesta a cambiar.") }
+            return
+        }
+        val visit = visitId
+        _state.update { it.copy(saving = true, error = null, editingAnswerId = null) }
+        viewModelScope.launch {
+            ContributionApi.save(
+                ContributionRequestDto(
+                    placeId = placeId,
+                    criterionId = criterionId,
+                    answerOptionId = option.id
+                )
+            )
+                .onSuccess { result ->
+                    if (visit != visitId) {
+                        if (visitOpen) loadNextQuestion()
+                        return@onSuccess
+                    }
+                    _state.update { current ->
+                        current.copy(
+                            saving = false,
+                            error = null,
+                            answers = current.answers.map { item ->
+                                if (item.criterionId != criterionId) item
+                                else item.copy(
+                                    contributionId = result.contributionId ?: item.contributionId,
+                                    answerOptionId = option.id,
+                                    answerLabel = option.label,
+                                    outcome = option.outcome
+                                )
+                            }
+                        )
+                    }
+                }
+                .onFailure {
+                    if (visit != visitId) return@onFailure
+                    _state.update {
+                        it.copy(
+                            saving = false,
+                            error = "No se pudo cambiar la respuesta."
+                        )
+                    }
+                }
+        }
+    }
+
+    /** Borra una respuesta ya guardada; la pregunta vuelve a quedar pendiente. */
+    fun deleteAnswer(answer: AnsweredQuestion) {
+        if (_state.value.saving) return
+        if (answer.contributionId == 0L) {
+            _state.update { it.copy(error = "No se pudo identificar la respuesta a borrar.") }
+            return
+        }
+        val visit = visitId
+        _state.update {
+            it.copy(
+                saving = true,
+                error = null,
+                editingAnswerId = if (it.editingAnswerId == answer.criterionId) null else it.editingAnswerId
+            )
+        }
+        viewModelScope.launch {
+            ContributionApi.delete(answer.contributionId)
+                .onSuccess {
+                    if (visit != visitId) {
+                        if (visitOpen) loadNextQuestion()
+                        return@onSuccess
+                    }
+                    val defined = answer.outcome != AnswerOutcome.SIN_DATO
+                    val currentQuestionWasEmpty = _state.value.question?.criterion == null
+                    _state.update { current ->
+                        current.copy(
+                            saving = false,
+                            error = null,
+                            answeredCount = (current.answeredCount - 1).coerceAtLeast(0),
+                            sessionAnsweredCount = if (answer.fromSession) {
+                                (current.sessionAnsweredCount - 1).coerceAtLeast(0)
+                            } else {
+                                current.sessionAnsweredCount
+                            },
+                            sessionDefinedCount = if (answer.fromSession && defined) {
+                                (current.sessionDefinedCount - 1).coerceAtLeast(0)
+                            } else {
+                                current.sessionDefinedCount
+                            },
+                            lastResult = if (current.lastResult?.contributionId == answer.contributionId) {
+                                null
+                            } else {
+                                current.lastResult
+                            },
+                            answers = current.answers.filterNot { it.criterionId == answer.criterionId }
+                        )
+                    }
+                    if (currentQuestionWasEmpty) loadNextQuestion()
+                }
+                .onFailure {
+                    if (visit != visitId) return@onFailure
+                    _state.update {
+                        it.copy(
+                            saving = false,
+                            error = "No se pudo borrar la respuesta."
+                        )
                     }
                 }
         }
@@ -450,12 +663,9 @@ class ContributeViewModel(
             .takeIf { it.isNotEmpty() }
 
         if (!commentChanged && photos == null && photoUpdates == null && deleteIds == null) {
-            _state.update {
-                it.copy(
-                    error = "Añade un comentario, una foto o cambios antes de publicar. " +
-                        "Las respuestas ya se guardan al responder."
-                )
-            }
+            // Todo es opcional: sin cambios de comentario/fotos no hay nada que
+            // enviar; las respuestas ya quedaron guardadas al responder.
+            _state.update { it.copy(published = true, error = null) }
             return
         }
 

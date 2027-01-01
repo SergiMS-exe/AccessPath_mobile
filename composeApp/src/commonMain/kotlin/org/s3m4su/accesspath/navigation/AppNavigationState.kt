@@ -19,8 +19,10 @@ import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.data.auth.AuthState
 import org.s3m4su.accesspath.data.reviews.MyReviewsStore
 import org.s3m4su.accesspath.location.Location
+import org.s3m4su.accesspath.map.MapBounds
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.defaultLocation
+import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 
 /**
@@ -81,9 +83,7 @@ class AppNavigationState(initialScreen: AppScreen) {
      */
     fun onDrawerItemSelected(item: DrawerMenuItem) {
         when (item) {
-            DrawerMenuItem.MAP -> resetTo(AppScreen.Landing)
-            DrawerMenuItem.PLACES -> resetTo(AppScreen.Landing, AppScreen.NearbyPlaces(mapCenter))
-            DrawerMenuItem.HOME -> resetTo(AppScreen.Landing, AppScreen.Home)
+            DrawerMenuItem.EXPLORE -> resetTo(AppScreen.Landing)
             DrawerMenuItem.SAVED_PLACES -> resetTo(AppScreen.Landing, AppScreen.SavedPlaces)
             DrawerMenuItem.MY_REVIEWS -> resetTo(AppScreen.Landing, AppScreen.MyReviews)
             DrawerMenuItem.SETTINGS -> resetTo(AppScreen.Landing, AppScreen.Settings)
@@ -122,15 +122,60 @@ private data class NavPlaceSnapshot(
 )
 
 @Serializable
+private data class NavBoundsSnapshot(
+    val minLat: Double,
+    val maxLat: Double,
+    val minLng: Double,
+    val maxLng: Double
+)
+
+@Serializable
+private data class NavFilterSnapshot(
+    val query: String = "",
+    val categories: List<String> = emptyList(),
+    val states: List<String> = emptyList(),
+    val criteria: List<String> = emptyList(),
+    val includePartial: Boolean = false,
+    val confirmedOnly: Boolean = false,
+    val onlyFit: Boolean = false
+)
+
+@Serializable
 private data class NavScreenSnapshot(
     val kind: String,
     val place: NavPlaceSnapshot? = null,
     val entry: String? = null,
     val lat: Double? = null,
-    val lng: Double? = null
+    val lng: Double? = null,
+    val bounds: NavBoundsSnapshot? = null,
+    val filter: NavFilterSnapshot? = null
 )
 
 private val navJson = Json { ignoreUnknownKeys = true }
+
+private fun PlaceFilter.toNavSnapshot() = NavFilterSnapshot(
+    query = query,
+    categories = categories.map { it.name },
+    states = states.map { it.name },
+    criteria = criteria.toList(),
+    includePartial = includePartial,
+    confirmedOnly = confirmedOnly,
+    onlyFit = onlyFit
+)
+
+private fun NavFilterSnapshot.toPlaceFilter() = PlaceFilter(
+    query = query,
+    categories = categories.mapNotNull { name ->
+        PlaceCategory.entries.firstOrNull { it.name == name }
+    }.toSet(),
+    states = states.mapNotNull { name ->
+        AccessibilityState.entries.firstOrNull { it.name == name }
+    }.toSet(),
+    criteria = criteria.toSet(),
+    includePartial = includePartial,
+    confirmedOnly = confirmedOnly,
+    onlyFit = onlyFit
+)
 
 private fun Place.toNavSnapshot() = NavPlaceSnapshot(
     id = id,
@@ -167,7 +212,11 @@ private fun AppScreen.toNavSnapshot(): NavScreenSnapshot = when (this) {
     is AppScreen.NearbyPlaces -> NavScreenSnapshot(
         kind = "nearby",
         lat = center.latitude,
-        lng = center.longitude
+        lng = center.longitude,
+        bounds = bounds?.let {
+            NavBoundsSnapshot(it.minLat, it.maxLat, it.minLng, it.maxLng)
+        },
+        filter = filter.toNavSnapshot()
     )
     is AppScreen.Detail -> NavScreenSnapshot(kind = "detail", place = place.toNavSnapshot())
     is AppScreen.Contribute -> NavScreenSnapshot(
@@ -187,7 +236,11 @@ private fun NavScreenSnapshot.toAppScreen(): AppScreen? = when (kind) {
     "home" -> AppScreen.Home
     "reviews" -> AppScreen.MyReviews
     "nearby" -> if (lat != null && lng != null) {
-        AppScreen.NearbyPlaces(Location(latitude = lat, longitude = lng))
+        AppScreen.NearbyPlaces(
+            center = Location(latitude = lat, longitude = lng),
+            bounds = bounds?.let { MapBounds(it.minLat, it.maxLat, it.minLng, it.maxLng) },
+            filter = filter?.toPlaceFilter() ?: PlaceFilter()
+        )
     } else AppScreen.Landing
     "detail" -> place?.let { AppScreen.Detail(it.toPlace()) } ?: AppScreen.Landing
     "contribute" -> place?.let {

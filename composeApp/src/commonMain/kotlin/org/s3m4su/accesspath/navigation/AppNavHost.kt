@@ -16,10 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.location.Location
+import org.s3m4su.accesspath.map.MapBounds
 import org.s3m4su.accesspath.ui.LandingScreen
 import org.s3m4su.accesspath.ui.auth.AuthScreen
 import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.home.HomeScreen
+import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.nearby.NearbyPlacesScreen
 import org.s3m4su.accesspath.ui.place.ContributeEntry
 import org.s3m4su.accesspath.ui.place.ContributeScreen
@@ -63,7 +65,9 @@ fun AppNavHost(
                 selectedPlace = selectedPlace,
                 onSelectedPlaceChange = { selectedPlace = it },
                 onPlaceDetails = openPlaceDetails,
-                onOpenNearbyPlaces = { center -> nav.push(AppScreen.NearbyPlaces(center)) },
+                onOpenNearbyPlaces = { center, bounds, filter ->
+                    nav.push(AppScreen.NearbyPlaces(center = center, bounds = bounds, filter = filter))
+                },
                 onDrawerItemSelected = nav::onDrawerItemSelected,
                 onMapCenterChange = { nav.mapCenter = it }
             )
@@ -145,7 +149,7 @@ private fun LandingDestination(
     selectedPlace: Place?,
     onSelectedPlaceChange: (Place?) -> Unit,
     onPlaceDetails: (Place) -> Unit,
-    onOpenNearbyPlaces: (Location) -> Unit,
+    onOpenNearbyPlaces: (Location, MapBounds?, PlaceFilter) -> Unit,
     onDrawerItemSelected: (DrawerMenuItem) -> Unit,
     onMapCenterChange: (Location) -> Unit
 ) {
@@ -274,6 +278,8 @@ private fun NearbyPlacesDestination(
 ) {
     NearbyPlacesScreen(
         center = screen.center,
+        bounds = screen.bounds,
+        initialFilter = screen.filter,
         onBack = onBack,
         onPlaceSelected = onPlaceSelected,
         onDrawerItemSelected = onDrawerItemSelected

@@ -74,6 +74,7 @@ import org.s3m4su.accesspath.ui.components.DrawerMenuItem
 import org.s3m4su.accesspath.ui.components.MapControlButtons
 import org.s3m4su.accesspath.ui.components.PlaceBottomSheet
 import org.s3m4su.accesspath.ui.components.SearchBar
+import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.landing.applyFilter
 import org.s3m4su.accesspath.ui.landing.withFitState
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
@@ -97,7 +98,7 @@ fun LandingScreen(
     selectedPlace: Place? = null,
     onSelectedPlaceChange: (Place?) -> Unit = {},
     onPlaceDetails: (Place) -> Unit = {},
-    onOpenNearbyPlaces: (Location) -> Unit = {},
+    onOpenNearbyPlaces: (Location, MapBounds?, PlaceFilter) -> Unit = { _, _, _ -> },
     onDrawerItemSelected: (DrawerMenuItem) -> Unit = {},
     onMapCenterChange: (Location) -> Unit = {}
 ) {
@@ -165,10 +166,10 @@ fun LandingScreen(
     }
 
     AppDrawer(
-        selectedItem = DrawerMenuItem.MAP,
+        selectedItem = DrawerMenuItem.EXPLORE,
         onItemSelected = { item ->
             // Ya estamos en el mapa: basta con cerrar el menu.
-            if (item != DrawerMenuItem.MAP) onDrawerItemSelected(item)
+            if (item != DrawerMenuItem.EXPLORE) onDrawerItemSelected(item)
         }
     ) { openDrawer ->
         BoxWithConstraints(modifier = Modifier.fillMaxSize().background(AccessPathTheme.colors.background)) {
@@ -286,7 +287,11 @@ fun LandingScreen(
                             text = zoneText(state, visiblePlaces.size),
                             onClick = {
                                 focusManager.clearFocus()
-                                onOpenNearbyPlaces(state.mapCenter ?: defaultLocation)
+                                onOpenNearbyPlaces(
+                                    state.mapCenter ?: defaultLocation,
+                                    state.loadedBounds ?: state.mapBounds,
+                                    state.filter
+                                )
                             },
                             modifier = Modifier.onSizeChanged { size ->
                                 barHeight = with(density) { size.height.toDp() }

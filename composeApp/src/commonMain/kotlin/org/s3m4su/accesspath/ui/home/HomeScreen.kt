@@ -79,7 +79,7 @@ fun HomeScreen(
     }
 
     AppDrawer(
-        selectedItem = DrawerMenuItem.HOME,
+        selectedItem = DrawerMenuItem.EXPLORE,
         onItemSelected = onDrawerItemSelected,
         modifier = modifier
     ) { openDrawer ->
@@ -110,7 +110,7 @@ fun HomeScreen(
 
                     PrimaryButton(
                         text = "Abrir el mapa",
-                        onClick = { onDrawerItemSelected(DrawerMenuItem.MAP) },
+                        onClick = { onDrawerItemSelected(DrawerMenuItem.EXPLORE) },
                         modifier = Modifier.fillMaxWidth()
                     )
 

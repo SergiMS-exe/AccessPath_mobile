@@ -69,6 +69,7 @@ jobs:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          BUY_ME_A_COFFEE_URL: ${{ vars.BUY_ME_A_COFFEE_URL }}
         run: >-
           ./gradlew :composeApp:assembleRelease --no-daemon
           -PversionCode=${{ github.run_number }}

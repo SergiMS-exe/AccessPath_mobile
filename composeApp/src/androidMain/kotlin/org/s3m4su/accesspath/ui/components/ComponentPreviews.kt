@@ -142,7 +142,7 @@ fun DrawerMenuMapLightPreview() {
     AccessPathTheme(darkTheme = false) {
         DrawerMenu(
             userProfile = previewUser,
-            selectedItem = DrawerMenuItem.MAP,
+            selectedItem = DrawerMenuItem.EXPLORE,
             onItemSelected = {},
             onLogout = {}
         )

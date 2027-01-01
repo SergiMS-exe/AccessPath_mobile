@@ -174,7 +174,16 @@ fun AnswerOptionDto.toDomain() = AnswerOption(
     shortLabel = shortLabel
 )
 
-fun CriterionDto.toDomain() = Criterion(id, dimensionId, key, prompt, isBlocking, isStarter, shortLabel)
+fun CriterionDto.toDomain() = Criterion(
+    id = id,
+    dimensionId = dimensionId,
+    key = key,
+    prompt = prompt,
+    isBlocking = isBlocking,
+    isStarter = isStarter,
+    shortLabel = shortLabel,
+    options = options.map { it.toDomain() }
+)
 
 fun DimensionDto.toDomain() = DimensionCatalog(
     id = id,

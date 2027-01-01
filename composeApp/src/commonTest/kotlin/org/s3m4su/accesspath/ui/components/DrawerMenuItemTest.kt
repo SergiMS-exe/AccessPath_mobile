@@ -12,12 +12,10 @@ import kotlin.test.assertTrue
 class DrawerMenuItemTest {
 
     @Test
-    fun `el menu lateral expone sus seis destinos en orden`() {
+    fun `el menu lateral expone sus cuatro destinos en orden`() {
         assertEquals(
             listOf(
-                DrawerMenuItem.MAP,
-                DrawerMenuItem.PLACES,
-                DrawerMenuItem.HOME,
+                DrawerMenuItem.EXPLORE,
                 DrawerMenuItem.SAVED_PLACES,
                 DrawerMenuItem.MY_REVIEWS,
                 DrawerMenuItem.SETTINGS

@@ -136,7 +136,8 @@ data class Criterion(
     val prompt: String,
     val isBlocking: Boolean,
     val isStarter: Boolean,
-    val shortLabel: String = ""
+    val shortLabel: String = "",
+    val options: List<AnswerOption> = emptyList()
 )
 
 /** Pregunta elegida por el backend; criterion == null significa "nada util". */

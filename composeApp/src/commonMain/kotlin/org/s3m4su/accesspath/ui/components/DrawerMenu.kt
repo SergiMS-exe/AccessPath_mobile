@@ -1,6 +1,7 @@
 package org.s3m4su.accesspath.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,11 +19,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.RateReview
 import androidx.compose.material.icons.outlined.Settings
@@ -40,15 +40,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.s3m4su.accesspath.BuildKonfig
+import org.s3m4su.accesspath.map.openWebUrl
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 
 data class UserProfile(val name: String)
 
 /** Destinos del menu lateral, en el orden en que se muestran. */
 enum class DrawerMenuItem {
-    MAP,
-    PLACES,
-    HOME,
+    EXPLORE,
     SAVED_PLACES,
     MY_REVIEWS,
     SETTINGS
@@ -56,9 +56,7 @@ enum class DrawerMenuItem {
 
 private val DrawerMenuItem.label: String
     get() = when (this) {
-        DrawerMenuItem.MAP -> "Mapa"
-        DrawerMenuItem.PLACES -> "Lugares"
-        DrawerMenuItem.HOME -> "Inicio"
+        DrawerMenuItem.EXPLORE -> "Explorar"
         DrawerMenuItem.SAVED_PLACES -> "Sitios guardados"
         DrawerMenuItem.MY_REVIEWS -> "Mis valoraciones"
         DrawerMenuItem.SETTINGS -> "Configuración"
@@ -66,9 +64,7 @@ private val DrawerMenuItem.label: String
 
 private val DrawerMenuItem.icon: ImageVector
     get() = when (this) {
-        DrawerMenuItem.MAP -> Icons.Outlined.Map
-        DrawerMenuItem.PLACES -> Icons.AutoMirrored.Outlined.List
-        DrawerMenuItem.HOME -> Icons.Outlined.Home
+        DrawerMenuItem.EXPLORE -> Icons.Outlined.Explore
         DrawerMenuItem.SAVED_PLACES -> Icons.Outlined.BookmarkBorder
         DrawerMenuItem.MY_REVIEWS -> Icons.Outlined.RateReview
         DrawerMenuItem.SETTINGS -> Icons.Outlined.Settings
@@ -143,6 +139,15 @@ fun DrawerMenu(
             }
         }
 
+        if (BuildKonfig.BUY_ME_A_COFFEE_URL.isNotBlank()) {
+            DrawerActionRow(
+                icon = Icons.Outlined.LocalCafe,
+                label = "Apóyame",
+                onClick = { openWebUrl(BuildKonfig.BUY_ME_A_COFFEE_URL) },
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -173,6 +178,39 @@ fun DrawerMenu(
                 )
             }
         }
+    }
+}
+
+/** Accion con la misma apariencia que un destino, pero fuera del grupo seleccionable. */
+@Composable
+private fun DrawerActionRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = AccessPathTheme.colors
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.iconTint,
+            modifier = Modifier.size(24.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.textPrimary
+        )
     }
 }
 
