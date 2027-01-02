@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlin.math.abs
+import org.s3m4su.accesspath.accessibility.rememberScreenReaderEnabled
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.auth.AuthRepository
 import org.s3m4su.accesspath.location.Location
@@ -100,7 +101,11 @@ fun LandingScreen(
     onPlaceDetails: (Place) -> Unit = {},
     onOpenNearbyPlaces: (Location, MapBounds?, PlaceFilter) -> Unit = { _, _, _ -> },
     onDrawerItemSelected: (DrawerMenuItem) -> Unit = {},
-    onMapCenterChange: (Location) -> Unit = {}
+    onMapCenterChange: (Location) -> Unit = {},
+    /** Abre la lista de sitios cercanos a la persona, sin pasar por el mapa. */
+    onOpenPlacesAroundMe: (Location, PlaceFilter) -> Unit = { _, _ -> },
+    /** True la primera vez: con lector de pantalla se entra directo a la lista. */
+    autoOpenList: Boolean = false
 ) {
     val viewModel: LandingViewModel = viewModel(key = "landing") { LandingViewModel() }
     val state by viewModel.state.collectAsState()
@@ -111,6 +116,16 @@ fun LandingScreen(
 
     val locationService = remember { createLocationService() }
     val focusManager = LocalFocusManager.current
+    val screenReader = rememberScreenReaderEnabled()
+
+    // El mapa no se puede recorrer sin verlo: en cuanto hay ubicacion se abre
+    // la lista. Sin ubicacion se queda aqui, que es donde se explica como activarla.
+    LaunchedEffect(screenReader, autoOpenList, state.currentLocation) {
+        val location = state.currentLocation
+        if (screenReader && autoOpenList && selectedPlace == null && location != null) {
+            onOpenPlacesAroundMe(location, state.filter)
+        }
+    }
 
     // Lista visible tras aplicar busqueda + filtros sobre el dataset cargado.
     val visiblePlaces = remember(state.places, state.filter, state.fitByPlaceId) {
@@ -189,6 +204,7 @@ fun LandingScreen(
                     zoom = state.zoom,
                     places = mapPlaces,
                     selectedPlaceId = selectedPlace?.id,
+                    hiddenFromScreenReader = screenReader,
                     onPlaceClick = { pin ->
                         // El pin lleva el estado personal; seleccionamos el original.
                         val place = visiblePlaces.firstOrNull { it.id == pin.id } ?: pin
@@ -283,15 +299,24 @@ fun LandingScreen(
                             }
                         )
                     } else {
+                        val aroundMe = state.currentLocation.takeIf { screenReader }
                         ZoneBar(
-                            text = zoneText(state, visiblePlaces.size),
+                            text = if (aroundMe != null) {
+                                "Sitios cerca de ti"
+                            } else {
+                                zoneText(state, visiblePlaces.size)
+                            },
                             onClick = {
                                 focusManager.clearFocus()
-                                onOpenNearbyPlaces(
-                                    state.mapCenter ?: defaultLocation,
-                                    state.loadedBounds ?: state.mapBounds,
-                                    state.filter
-                                )
+                                if (aroundMe != null) {
+                                    onOpenPlacesAroundMe(aroundMe, state.filter)
+                                } else {
+                                    onOpenNearbyPlaces(
+                                        state.mapCenter ?: defaultLocation,
+                                        state.loadedBounds ?: state.mapBounds,
+                                        state.filter
+                                    )
+                                }
                             },
                             modifier = Modifier.onSizeChanged { size ->
                                 barHeight = with(density) { size.height.toDp() }

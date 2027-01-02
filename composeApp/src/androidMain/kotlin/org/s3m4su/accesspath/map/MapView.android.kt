@@ -8,6 +8,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.view.View
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -73,7 +74,8 @@ actual fun MapViewWithMarkers(
     onPlaceClick: (Place) -> Unit,
     onCameraIdle: ((MapCameraState) -> Unit)?,
     onMapClick: (() -> Unit)?,
-    selectedPlaceId: String?
+    selectedPlaceId: String?,
+    hiddenFromScreenReader: Boolean
 ) {
     val context = LocalContext.current
     val onPlaceClickState = rememberUpdatedState(onPlaceClick)
@@ -168,6 +170,13 @@ actual fun MapViewWithMarkers(
     Box(modifier = modifier) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
+            update = { view ->
+                view.importantForAccessibility = if (hiddenFromScreenReader) {
+                    View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                } else {
+                    View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+                }
+            },
             factory = { ctx ->
                 MapLibre.getInstance(ctx)
                 MapLibreMapView(ctx).apply {

@@ -41,5 +41,7 @@ expect fun MapViewWithMarkers(
     // Se invoca al tocar el mapa (tap sin arrastrar).
     onMapClick: (() -> Unit)? = null,
     // Sitio elegido: se dibuja mas grande y nunca dentro de un grupo.
-    selectedPlaceId: String? = null
+    selectedPlaceId: String? = null,
+    // Saca el mapa del recorrido del lector de pantalla (se usa la lista).
+    hiddenFromScreenReader: Boolean = false
 )
