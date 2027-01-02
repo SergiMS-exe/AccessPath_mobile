@@ -42,6 +42,7 @@ import org.s3m4su.accesspath.ui.components.PlaceList
 import org.s3m4su.accesspath.ui.components.SearchBar
 import org.s3m4su.accesspath.ui.landing.PlaceFilter
 import org.s3m4su.accesspath.ui.landing.applyFilter
+import org.s3m4su.accesspath.ui.landing.withFitState
 import org.s3m4su.accesspath.ui.theme.AccessPathTheme
 import kotlin.math.roundToInt
 
@@ -92,11 +93,24 @@ fun NearbyPlacesScreen(
 
     // Se espera al primer resultado de "Apto para mi" para no pintar una lista
     // suelta y reordenarla en grupos un instante despues.
+    LaunchedEffect(state.sort) {
+        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
+    }
+
     val waitingForFit = state.fitLoading && state.fitByPlaceId.isEmpty()
     val loading = state.loading || waitingForFit
 
-    val visiblePlaces = remember(allPlaces, filter, state.fitByPlaceId, waitingForFit) {
-        if (waitingForFit) emptyList() else allPlaces.applyFilter(filter, state.fitByPlaceId)
+    val visiblePlaces = remember(allPlaces, filter, state.fitByPlaceId, waitingForFit, state.sort) {
+        if (waitingForFit) {
+            emptyList()
+        } else {
+            // El filtro es el mismo que el del mapa; para ordenar cuenta el
+            // estado que ve la persona.
+            val personalState = allPlaces.withFitState(state.fitByPlaceId)
+                .associate { it.id to it.overallState }
+            allPlaces.applyFilter(filter, state.fitByPlaceId)
+                .sortedFor(state.sort, distances) { personalState[it.id] ?: it.overallState }
+        }
     }
 
     AppDrawer(
@@ -131,7 +145,6 @@ fun NearbyPlacesScreen(
                     onQueryChange = { filter = filter.copy(query = it) },
                     onMenuClick = {},
                     showMenu = false,
-                    showStates = false,
                     outerPadding = PaddingValues(0.dp),
                     modifier = Modifier.weight(1f),
                     filter = filter,
@@ -160,6 +173,14 @@ fun NearbyPlacesScreen(
                     }
                 )
             }
+
+            SortSelector(
+                selected = state.sort,
+                onSelected = { sort ->
+                    viewModel.setSort(sort)
+                },
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 PlaceList(

@@ -40,7 +40,9 @@ data class NearbyPlacesUiState(
     /** Resultado de "Apto para mi" por id de lugar (solo si hay perfil vigente). */
     val fitByPlaceId: Map<Long, FitDto> = emptyMap(),
     /** Se esta calculando "Apto para mi" de la ultima pagina. */
-    val fitLoading: Boolean = false
+    val fitLoading: Boolean = false,
+    /** Orden elegido; se conserva al ir a una ficha y volver. */
+    val sort: PlaceSort = PlaceSort.DISTANCE
 )
 
 /** Parametros de la ultima peticion, para poder reintentar sin repetirlos. */
@@ -136,6 +138,10 @@ class NearbyPlacesViewModel : ViewModel() {
             )
         }
         loadJob = viewModelScope.launch { fetchArea(gen, request) }
+    }
+
+    fun setSort(sort: PlaceSort) {
+        _state.update { it.copy(sort = sort) }
     }
 
     /** Aplica nuevos filtros por criterio/categoria y recarga la primera pagina. */
