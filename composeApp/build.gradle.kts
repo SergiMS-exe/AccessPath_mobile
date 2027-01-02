@@ -203,6 +203,11 @@ android {
                 cfg.storeFile != null && !cfg.storePassword.isNullOrBlank() &&
                     !cfg.keyAlias.isNullOrBlank() && !cfg.keyPassword.isNullOrBlank()
             }
+            // Solo moviles ARM: las librerias x86 del mapa son para emuladores
+            // y doblaban el tamano del APK. La build debug las incluye todas.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             // R8 ofusca y elimina codigo no usado; tambien reduce recursos.
             isMinifyEnabled = true
             isShrinkResources = true
