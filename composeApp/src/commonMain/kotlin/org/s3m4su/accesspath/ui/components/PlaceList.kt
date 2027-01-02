@@ -326,6 +326,7 @@ private fun LazyListScope.fitGroup(
                 trailing = trailing,
                 fit = fit,
                 showAddress = showAddress,
+                groupLabel = group.title,
                 // El grupo ya dice el resultado: en la fila solo va el motivo.
                 statusText = if (fitGroupState(fit) != null) {
                     fitResultReason(fit)
@@ -399,7 +400,8 @@ private fun GroupedRow(
     trailing: (@Composable (Place) -> Unit)?,
     fit: FitDto?,
     showAddress: Boolean,
-    statusText: String? = null
+    statusText: String? = null,
+    groupLabel: String? = null
 ) {
     val colors = AccessPathTheme.colors
     val top = if (isFirst) corner else 0.dp
@@ -424,7 +426,8 @@ private fun GroupedRow(
             trailing = trailing,
             fit = fit,
             showAddress = showAddress,
-            statusText = statusText
+            statusText = statusText,
+            groupLabel = groupLabel
         )
     }
 }
@@ -472,6 +475,8 @@ private fun PlaceListFooter(
  * pinta fondo: lo pone la tarjeta que agrupa las filas.
  *
  * [statusText] sustituye al texto del estado; vacio, no se muestra.
+ * [groupLabel] es el grupo de la fila: el lector de pantalla lo dice en cada
+ * una, para no depender de haber pasado antes por la cabecera.
  */
 @Composable
 fun PlaceListRow(
@@ -481,7 +486,8 @@ fun PlaceListRow(
     trailing: (@Composable (Place) -> Unit)? = null,
     fit: FitDto? = null,
     showAddress: Boolean = true,
-    statusText: String? = null
+    statusText: String? = null,
+    groupLabel: String? = null
 ) {
     val colors = AccessPathTheme.colors
     val pinState = fitGroupState(fit) ?: place.overallState
@@ -491,6 +497,7 @@ fun PlaceListRow(
         modifier = modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
+            .semantics { if (groupLabel != null) stateDescription = groupLabel }
             .heightIn(min = 72.dp)
             .padding(
                 start = 16.dp,

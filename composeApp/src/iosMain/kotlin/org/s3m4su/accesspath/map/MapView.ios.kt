@@ -19,6 +19,7 @@ import platform.UIKit.UIBezierPath
 import platform.UIKit.UIColor
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UIImage
+import platform.UIKit.setAccessibilityElementsHidden
 import org.s3m4su.accesspath.data.Place
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 
@@ -33,7 +34,8 @@ actual fun MapViewWithMarkers(
     onPlaceClick: (Place) -> Unit,
     onCameraIdle: ((MapCameraState) -> Unit)?,
     onMapClick: (() -> Unit)?,
-    selectedPlaceId: String?
+    selectedPlaceId: String?,
+    hiddenFromScreenReader: Boolean
 ) {
     val metersPerZoom = remember(zoom) {
         val baseMeters = 1000.0
@@ -138,6 +140,7 @@ actual fun MapViewWithMarkers(
             }
         },
         update = { mapView ->
+            mapView.setAccessibilityElementsHidden(hiddenFromScreenReader)
             // Centrar/zoom en cada actualizacion de estado.
             val region = MKCoordinateRegionMakeWithDistance(
                 CLLocationCoordinate2DMake(latitude, longitude),

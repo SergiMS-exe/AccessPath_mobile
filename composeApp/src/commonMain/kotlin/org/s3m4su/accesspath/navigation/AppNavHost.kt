@@ -45,6 +45,8 @@ fun AppNavHost(
 ) {
     // Estado que debe sobrevivir el viaje Detail -> Landing (back).
     var selectedPlace by remember { mutableStateOf<Place?>(null) }
+    // La lista se abre sola una vez; despues "Ver mapa" vuelve al mapa de verdad.
+    var listAutoOpened by remember { mutableStateOf(false) }
 
     val openPlaceDetails: (Place) -> Unit = { place ->
         selectedPlace = place
@@ -69,7 +71,12 @@ fun AppNavHost(
                     nav.push(AppScreen.NearbyPlaces(center = center, bounds = bounds, filter = filter))
                 },
                 onDrawerItemSelected = nav::onDrawerItemSelected,
-                onMapCenterChange = { nav.mapCenter = it }
+                onMapCenterChange = { nav.mapCenter = it },
+                onOpenPlacesAroundMe = { location, filter ->
+                    listAutoOpened = true
+                    nav.push(AppScreen.NearbyPlaces(center = location, filter = filter))
+                },
+                autoOpenList = !listAutoOpened
             )
 
             AppScreen.Home -> HomeDestination(
@@ -151,7 +158,9 @@ private fun LandingDestination(
     onPlaceDetails: (Place) -> Unit,
     onOpenNearbyPlaces: (Location, MapBounds?, PlaceFilter) -> Unit,
     onDrawerItemSelected: (DrawerMenuItem) -> Unit,
-    onMapCenterChange: (Location) -> Unit
+    onMapCenterChange: (Location) -> Unit,
+    onOpenPlacesAroundMe: (Location, PlaceFilter) -> Unit,
+    autoOpenList: Boolean
 ) {
     LandingScreen(
         onRequestPermission = onRequestPermission,
@@ -160,7 +169,9 @@ private fun LandingDestination(
         onPlaceDetails = onPlaceDetails,
         onOpenNearbyPlaces = onOpenNearbyPlaces,
         onDrawerItemSelected = onDrawerItemSelected,
-        onMapCenterChange = onMapCenterChange
+        onMapCenterChange = onMapCenterChange,
+        onOpenPlacesAroundMe = onOpenPlacesAroundMe,
+        autoOpenList = autoOpenList
     )
 }
 
