@@ -20,6 +20,7 @@ import platform.UIKit.UIColor
 import platform.UIKit.UIGraphicsImageRenderer
 import platform.UIKit.UIImage
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.PlaceCategory
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 
 @OptIn(ExperimentalForeignApi::class)
@@ -41,9 +42,7 @@ actual fun MapViewWithMarkers(
     }
 
     // Pins identicos a los marcadores SVG de la web (mismos colores y forma).
-    val markerImages = remember {
-        AccessibilityState.entries.associateWith { state -> markerPinImage(state) }
-    }
+    val markerImages = remember { mutableMapOf<Pair<AccessibilityState, PlaceCategory>, UIImage>() }
 
     // Estado "vivo" que el delegate lee en cada callback: asi los closures no se
     // quedan con la lista de lugares de la primera composicion.
@@ -110,9 +109,12 @@ actual fun MapViewWithMarkers(
                     ?: MKAnnotationView(annotation, identifier)) as MKAnnotationView
                 annotationView.annotation = annotation
                 annotationView.canShowCallout = true
-                val state = currentPlaces.value.find { it.name == annotation.title() }?.overallState
-                    ?: AccessibilityState.NO_DATA
-                annotationView.image = markerImages[state]
+                val place = currentPlaces.value.find { it.name == annotation.title() }
+                val state = place?.overallState ?: AccessibilityState.NO_DATA
+                val category = place?.category ?: PlaceCategory.OTHER
+                annotationView.image = markerImages.getOrPut(state to category) {
+                    markerPinImage(state, category)
+                }
                 // El icono mide 27x43: la punta inferior debe caer en la coordenada.
                 annotationView.centerOffset = CGPointMake(0.0, -19.5)
                 return annotationView
@@ -185,7 +187,7 @@ actual fun MapView(
 
 /** Dibuja el mismo pin que la web: 27x43, color markerHex, borde blanco y figura. */
 @OptIn(ExperimentalForeignApi::class)
-private fun markerPinImage(state: AccessibilityState): UIImage {
+private fun markerPinImage(state: AccessibilityState, category: PlaceCategory): UIImage {
     val renderer = UIGraphicsImageRenderer(size = CGSizeMake(27.0, 43.0))
     return renderer.imageWithActions {
         val pin = UIBezierPath.bezierPath()
@@ -223,6 +225,22 @@ private fun markerPinImage(state: AccessibilityState): UIImage {
         disc.fill()
 
         val ink = UIColor.colorWithRed(31.0 / 255.0, green = 31.0 / 255.0, blue = 31.0 / 255.0, alpha = 1.0)
+        val symbol = categorySymbol(category)?.let { UIImage.systemImageNamed(it) }
+        if (symbol != null) {
+            // Encaja el simbolo en 12x12 sin deformarlo, centrado en el circulo.
+            val (width, height) = symbol.size.useContents { width to height }
+            val scale = 12.0 / maxOf(width, height)
+            symbol.imageWithTintColor(ink).drawInRect(
+                CGRectMake(
+                    13.5 - width * scale / 2.0,
+                    13.2 - height * scale / 2.0,
+                    width * scale,
+                    height * scale
+                )
+            )
+            return@imageWithActions
+        }
+
         val head = UIBezierPath.bezierPathWithOvalInRect(CGRectMake(11.95, 6.55, 3.1, 3.1))
         ink.setFill()
         head.fill()
@@ -242,6 +260,23 @@ private fun markerPinImage(state: AccessibilityState): UIImage {
         ink.setStroke()
         figure.stroke()
     }
+}
+
+/** Simbolo de SF Symbols por tipo; null conserva la figura de accesibilidad. */
+private fun categorySymbol(category: PlaceCategory): String? = when (category) {
+    PlaceCategory.RESTAURANT -> "fork.knife"
+    PlaceCategory.CAFE -> "cup.and.saucer.fill"
+    PlaceCategory.HOTEL -> "bed.double.fill"
+    PlaceCategory.MUSEUM -> "building.columns.fill"
+    PlaceCategory.THEATER -> "theatermasks.fill"
+    PlaceCategory.LIBRARY -> "books.vertical.fill"
+    PlaceCategory.SHOP -> "bag.fill"
+    PlaceCategory.MALL -> "cart.fill"
+    PlaceCategory.HOSPITAL -> "cross.fill"
+    PlaceCategory.PHARMACY -> "pills.fill"
+    PlaceCategory.PARK -> "leaf.fill"
+    PlaceCategory.TRANSPORT -> "bus.fill"
+    PlaceCategory.OTHER -> null
 }
 
 private fun markerColor(state: AccessibilityState): UIColor = when (state) {

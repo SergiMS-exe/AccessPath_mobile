@@ -25,8 +25,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.drawText
@@ -42,6 +46,8 @@ import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView as MapLibreMapView
 import org.maplibre.android.maps.Style
 import org.s3m4su.accesspath.data.Place
+import org.s3m4su.accesspath.data.PlaceCategory
+import org.s3m4su.accesspath.ui.components.getIcon
 import org.s3m4su.accesspath.data.accessibility.AccessibilityState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -55,6 +61,7 @@ private const val MARKER_RED = 0xFFEA4335.toInt()
 private const val MARKER_NO_DATA = 0xFF757575.toInt()
 
 private const val SELECTED_SCALE = 1.45f
+private val MARKER_INK = Color(0xFF1F1F1F)
 
 @Composable
 actual fun MapViewWithMarkers(
@@ -143,6 +150,20 @@ actual fun MapViewWithMarkers(
             mapState.value = null
         }
     }
+
+    // Marcadores sin figura, para poner encima el icono del tipo de sitio.
+    val blankBitmaps = remember(density, densityDpi) {
+        mapOf(
+            AccessibilityState.GREEN to markerBitmap(MARKER_GREEN, density, densityDpi, false),
+            AccessibilityState.YELLOW to markerBitmap(MARKER_YELLOW, density, densityDpi, false),
+            AccessibilityState.RED to markerBitmap(MARKER_RED, density, densityDpi, false),
+            AccessibilityState.NO_DATA to markerBitmap(MARKER_NO_DATA, density, densityDpi, false)
+        )
+    }
+    // Los sitios sin tipo conocido conservan la figura de accesibilidad.
+    val categoryPainters = PlaceCategory.entries
+        .filter { it != PlaceCategory.OTHER }
+        .associateWith { rememberVectorPainter(it.getIcon()) }
 
     Box(modifier = modifier) {
         AndroidView(
@@ -240,13 +261,27 @@ actual fun MapViewWithMarkers(
                     return@forEach
                 }
                 val place = cluster.places.first()
-                val bitmap = markerBitmaps[place.overallState] ?: return@forEach
+                val icon = categoryPainters[place.category]
+                val bitmaps = if (icon == null) markerBitmaps else blankBitmaps
+                val bitmap = bitmaps[place.overallState] ?: return@forEach
                 val tip = Offset(point.x, point.y)
                 scale(if (place.id == selectedPlaceId) SELECTED_SCALE else 1f, pivot = tip) {
                     drawImage(
                         image = bitmap.asImageBitmap(),
                         topLeft = Offset(point.x - 27f * density / 2f, point.y - 43f * density)
                     )
+                    if (icon != null) {
+                        // Centrado en el circulo blanco, a (13.5, 13.2) del marcador.
+                        val side = 12f * density
+                        translate(
+                            left = point.x - side / 2f,
+                            top = point.y - (43f - 13.2f) * density - side / 2f
+                        ) {
+                            with(icon) {
+                                draw(size = Size(side, side), colorFilter = ColorFilter.tint(MARKER_INK))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -314,7 +349,12 @@ private fun findClusterAt(
  * del bitmap se fija a la de la pantalla para que MapLibre lo escale a
  * 27 x 43 dp reales.
  */
-private fun markerBitmap(color: Int, density: Float, densityDpi: Int): Bitmap {
+private fun markerBitmap(
+    color: Int,
+    density: Float,
+    densityDpi: Int,
+    withFigure: Boolean = true
+): Bitmap {
     val scale = density.coerceAtLeast(1f)
     val width = (27f * scale).roundToInt().coerceAtLeast(2)
     val height = (43f * scale).roundToInt().coerceAtLeast(4)
@@ -352,6 +392,8 @@ private fun markerBitmap(color: Int, density: Float, densityDpi: Int): Bitmap {
         style = Paint.Style.FILL
     }
     canvas.drawCircle(13.5f * scale, 13.2f * scale, 8.6f * scale, whiteFill)
+
+    if (!withFigure) return bitmap
 
     val inkColor = AndroidColor.rgb(31, 31, 31)
     val inkFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
